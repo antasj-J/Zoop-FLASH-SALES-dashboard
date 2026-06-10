@@ -1,0 +1,169 @@
+import "server-only";
+import { desc, eq, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { db } from "@/db";
+import { activityLog, flashSales, sellers, users } from "@/db/schema";
+import { endsAt } from "@/lib/time";
+import { findClashes, type ClashCandidate } from "@/lib/clash";
+import type { ActivityDTO, SaleDTO, ScoreboardRow, SellerDTO, UserDTO } from "@/lib/types";
+import type { SaleStage, SellerStage, PayoutStatus } from "@/lib/domain";
+
+const pocUser = alias(users, "poc_user");
+const ownerUser = alias(users, "owner_user");
+
+function num(v: unknown): number | null {
+  if (v == null) return null;
+  const n = typeof v === "string" ? parseFloat(v) : (v as number);
+  return Number.isNaN(n) ? null : n;
+}
+
+export async function getSales(): Promise<SaleDTO[]> {
+  const rows = await db
+    .select({ s: flashSales, sellerName: sellers.name, pocName: pocUser.name })
+    .from(flashSales)
+    .innerJoin(sellers, eq(flashSales.sellerId, sellers.id))
+    .innerJoin(pocUser, eq(flashSales.pocUserId, pocUser.id))
+    .orderBy(flashSales.startsAt);
+
+  const candidates: ClashCandidate[] = rows.map((r) => ({
+    id: r.s.id,
+    fsNumber: r.s.fsNumber,
+    sellerName: r.sellerName,
+    startsAt: r.s.startsAt.toISOString(),
+    durationMin: r.s.durationMin,
+    stage: r.s.stage,
+  }));
+
+  return rows.map((r) => {
+    const clashes = findClashes(r.s.id, r.s.startsAt, r.s.durationMin, candidates);
+    const cust = num(r.s.customerDiscountPct);
+    const sellerB = num(r.s.sellerBornePct);
+    return {
+      id: r.s.id,
+      fsNumber: r.s.fsNumber,
+      sellerId: r.s.sellerId,
+      sellerName: r.sellerName,
+      pocUserId: r.s.pocUserId,
+      pocName: r.pocName,
+      startsAt: r.s.startsAt.toISOString(),
+      durationMin: r.s.durationMin,
+      stage: r.s.stage,
+      streamIds: r.s.streamIds ?? null,
+      customerDiscountPct: cust,
+      sellerBornePct: sellerB,
+      zoopBornePct: cust != null && sellerB != null ? cust - sellerB : null,
+      capInr: r.s.capInr,
+      payoutStatus: r.s.payoutStatus,
+      prepBannerDone: r.s.prepBannerDone,
+      prepScheduledLiveDone: r.s.prepScheduledLiveDone,
+      prepClevertapDone: r.s.prepClevertapDone,
+      prepWaBroadcastDone: r.s.prepWaBroadcastDone,
+      linkrunnerUrl: r.s.linkrunnerUrl,
+      ordersCount: r.s.ordersCount,
+      netGmvInr: r.s.netGmvInr,
+      notes: r.s.notes,
+      createdByUserId: null,
+      createdByName: null,
+      endsAt: endsAt(r.s.startsAt, r.s.durationMin).toISOString(),
+      hasClash: clashes.length > 0 && r.s.stage !== "cancelled",
+      clashWith: clashes.map((c) => ({ id: c.id, fsNumber: c.fsNumber, sellerName: c.sellerName })),
+    } satisfies SaleDTO;
+  });
+}
+
+export async function getUsers(): Promise<UserDTO[]> {
+  const rows = await db.select().from(users).orderBy(users.name);
+  return rows.map((u) => ({ id: u.id, name: u.name, email: "", role: "operator" as const, active: true }));
+}
+
+export async function getSellers(): Promise<SellerDTO[]> {
+  const rows = await db
+    .select({ seller: sellers, ownerName: ownerUser.name })
+    .from(sellers)
+    .leftJoin(ownerUser, eq(sellers.ownerUserId, ownerUser.id))
+    .orderBy(sellers.name);
+
+  const agg = await db
+    .select({
+      sellerId: flashSales.sellerId,
+      lives: sql<number>`count(*) filter (where ${flashSales.stage} <> 'cancelled')`,
+      lastLive: sql<Date | null>`max(${flashSales.startsAt})`,
+      avgGmv: sql<number | null>`avg(${flashSales.netGmvInr}) filter (where ${flashSales.netGmvInr} is not null)`,
+    })
+    .from(flashSales)
+    .groupBy(flashSales.sellerId);
+
+  const aggMap = new Map(agg.map((a) => [a.sellerId, a]));
+  return rows.map((r) => {
+    const a = aggMap.get(r.seller.id);
+    return {
+      id: r.seller.id,
+      name: r.seller.name,
+      ownerUserId: r.seller.ownerUserId,
+      ownerName: r.ownerName ?? null,
+      stage: r.seller.stage as SellerStage,
+      location: r.seller.location,
+      avgPriceInr: r.seller.avgPriceInr,
+      contactHandle: r.seller.contactHandle,
+      lastContactAt: r.seller.lastContactAt,
+      nextFollowupAt: r.seller.nextFollowupAt,
+      notes: r.seller.notes,
+      repeatCadence: r.seller.repeatCadence,
+      livesDone: Number(a?.lives ?? 0),
+      lastLiveAt: a?.lastLive ? new Date(a.lastLive).toISOString() : null,
+      avgGmvPerLive: a?.avgGmv != null ? Math.round(Number(a.avgGmv)) : null,
+    } satisfies SellerDTO;
+  });
+}
+
+export async function getActivityForSale(saleId: string, limit = 8): Promise<ActivityDTO[]> {
+  const rows = await db
+    .select({ a: activityLog })
+    .from(activityLog)
+    .where(eq(activityLog.saleId, saleId))
+    .orderBy(desc(activityLog.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.a.id,
+    action: r.a.action,
+    detail: r.a.detail,
+    actorName: r.a.actorName ?? null,
+    createdAt: r.a.createdAt.toISOString(),
+  }));
+}
+
+export async function getScoreboard(): Promise<ScoreboardRow[]> {
+  const us = await db.select().from(users);
+  const sales = await getSales();
+  const now = Date.now();
+  const in7d = now + 7 * 24 * 3600 * 1000;
+
+  return us
+    .map((u) => {
+      const mine = sales.filter((s) => s.pocUserId === u.id);
+      const run = mine.filter((s) => ["sale_done", "payout_done"].includes(s.stage));
+      const upcoming = mine.filter((s) => {
+        const t = new Date(s.startsAt).getTime();
+        return t >= now && t <= in7d && s.stage !== "cancelled";
+      });
+      const totalOrders = run.reduce((sum, s) => sum + (s.ordersCount ?? 0), 0);
+      const totalGmv = run.reduce((sum, s) => sum + (s.netGmvInr ?? 0), 0);
+      const payoutsPending = mine.filter((s) => s.payoutStatus === "pending").length;
+      const gmvSales = run.filter((s) => s.netGmvInr != null);
+      return {
+        userId: u.id,
+        name: u.name,
+        role: "operator" as const,
+        upcoming7d: upcoming.length,
+        salesRun: run.length,
+        cancelled: mine.filter((s) => s.stage === "cancelled").length,
+        totalOrders,
+        totalGmv,
+        payoutsPending,
+        avgGmvPerSale: gmvSales.length ? Math.round(totalGmv / gmvSales.length) : null,
+      } satisfies ScoreboardRow;
+    })
+    .sort((a, b) => b.totalGmv - a.totalGmv);
+}
+
+export type { PayoutStatus, SaleStage };

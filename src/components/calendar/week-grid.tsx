@@ -1,0 +1,294 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { format } from "date-fns";
+import {
+  START_HOUR,
+  END_HOUR,
+  HOUR_PX,
+  GRID_HEIGHT,
+  DAY_HEADER_PX,
+  minutesToY,
+  yToMinutes,
+} from "./constants";
+import { EventBlock } from "./event-block";
+import { istDateKey, istToUtc, minutesIntoDayIST } from "@/lib/time";
+import { cn } from "@/lib/utils";
+import type { SaleDTO } from "@/lib/types";
+
+interface DragState {
+  id: string;
+  mode: "move" | "resize";
+  grabOffsetMin: number; // for move: minutes between pointer and block top
+  dayIndex: number;
+  startMin: number;
+  durationMin: number;
+}
+
+/** Assign overlapping sales to lanes so they sit side-by-side within a day. */
+function layout(sales: SaleDTO[]) {
+  const sorted = [...sales].sort(
+    (a, b) => +new Date(a.startsAt) - +new Date(b.startsAt),
+  );
+  const laneEnds: number[] = [];
+  const placed = sorted.map((s) => {
+    const start = minutesIntoDayIST(s.startsAt);
+    const end = start + s.durationMin;
+    let lane = laneEnds.findIndex((e) => e <= start);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(end);
+    } else {
+      laneEnds[lane] = end;
+    }
+    return { sale: s, start, end, lane };
+  });
+  // cluster width = max concurrent lanes touching each item
+  const maxLane = Math.max(1, laneEnds.length);
+  return { placed, lanes: maxLane };
+}
+
+export function WeekGrid({
+  days,
+  sales,
+  todayKey,
+  onOpenSale,
+  onCreateAt,
+  onMove,
+}: {
+  days: Date[];
+  sales: SaleDTO[];
+  todayKey: string;
+  onOpenSale: (id: string) => void;
+  onCreateAt: (dateISO: string, timeHHmm: string) => void;
+  onMove: (id: string, startsAtISO: string, durationMin: number) => void;
+}) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [nowMin, setNowMin] = useState(() => minutesIntoDayIST(new Date()));
+
+  useEffect(() => {
+    const t = setInterval(() => setNowMin(minutesIntoDayIST(new Date())), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const dayKeys = days.map((d) => format(d, "yyyy-MM-dd"));
+  const byDay = useMemo(() => {
+    const m = new Map<string, SaleDTO[]>();
+    dayKeys.forEach((k) => m.set(k, []));
+    for (const s of sales) {
+      const k = istDateKey(s.startsAt);
+      if (m.has(k)) m.get(k)!.push(s);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sales, dayKeys.join(",")]);
+
+  function geom(e: React.PointerEvent) {
+    const rect = bodyRef.current!.getBoundingClientRect();
+    const colW = rect.width / 7;
+    const dayIndex = Math.min(6, Math.max(0, Math.floor((e.clientX - rect.left) / colW)));
+    const yInBody = e.clientY - rect.top;
+    return { dayIndex, yInBody };
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    if (!drag) return;
+    const { dayIndex, yInBody } = geom(e);
+    if (drag.mode === "move") {
+      const topMin = yToMinutes(yInBody) - drag.grabOffsetMin;
+      const clamped = Math.max(START_HOUR * 60, Math.min(topMin, END_HOUR * 60 - drag.durationMin));
+      setDrag({ ...drag, dayIndex, startMin: clamped });
+    } else {
+      const bottomMin = yToMinutes(yInBody);
+      const dur = Math.max(30, bottomMin - drag.startMin);
+      setDrag({ ...drag, durationMin: dur });
+    }
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    const day = dayKeys[drag.dayIndex];
+    const hh = String(Math.floor(drag.startMin / 60)).padStart(2, "0");
+    const mm = String(drag.startMin % 60).padStart(2, "0");
+    // build ISO via IST → UTC using the same helper the server uses
+    onMove(drag.id, istToUtc(day, `${hh}:${mm}`).toISOString(), drag.durationMin);
+    setDrag(null);
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      {/* Day headers */}
+      <div className="flex shrink-0 border-b border-[var(--border)] pl-12">
+        {days.map((d) => {
+          const key = format(d, "yyyy-MM-dd");
+          const isToday = key === todayKey;
+          return (
+            <div
+              key={key}
+              className={cn(
+                "flex flex-1 flex-col items-center justify-center gap-0.5 border-l border-[var(--border)] bg-[var(--surface-2)]",
+                isToday && "border-b-[3px] border-b-[var(--zoop-yellow)]",
+              )}
+              style={{ height: DAY_HEADER_PX }}
+            >
+              <span className="text-xs uppercase text-[var(--text-tertiary)]">
+                {format(d, "EEE")}
+              </span>
+              {isToday ? (
+                <span className="flex size-7 items-center justify-center rounded-full bg-[var(--zoop-yellow)] text-base font-medium text-[var(--zoop-black)] tnum">
+                  {format(d, "d")}
+                </span>
+              ) : (
+                <span className="text-base text-[var(--text-primary)] tnum">{format(d, "d")}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Scrollable grid body */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="relative flex pl-12" style={{ height: GRID_HEIGHT }}>
+          {/* hour labels */}
+          <div className="absolute left-0 top-0 w-12">
+            {Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => {
+              const h = START_HOUR + i;
+              return (
+                <div
+                  key={h}
+                  className="relative"
+                  style={{ height: i === END_HOUR - START_HOUR ? 0 : HOUR_PX }}
+                >
+                  <span className="absolute -top-2 right-2 text-xs tabular-nums text-[var(--text-tertiary)]">
+                    {format(new Date(2000, 0, 1, h), "h a")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* the 7 day columns share one positioned surface for drag math */}
+          <div
+            ref={bodyRef}
+            className="relative flex flex-1"
+            onPointerMove={onPointerMove}
+            onPointerUp={endDrag}
+            onPointerLeave={() => drag && endDrag()}
+          >
+            {/* hour gridlines */}
+            {Array.from({ length: END_HOUR - START_HOUR }, (_, i) => (
+              <div
+                key={i}
+                className="pointer-events-none absolute inset-x-0 border-t border-[var(--border)]"
+                style={{ top: (i + 1) * HOUR_PX }}
+              />
+            ))}
+
+            {days.map((d, dayIndex) => {
+              const key = format(d, "yyyy-MM-dd");
+              const isToday = key === todayKey;
+              const daySales = byDay.get(key) ?? [];
+              const { placed, lanes } = layout(daySales);
+              return (
+                <div
+                  key={key}
+                  className="relative flex-1 border-l border-[var(--border)]"
+                  onDoubleClick={(e) => {
+                    const rect = bodyRef.current!.getBoundingClientRect();
+                    const min = yToMinutes(e.clientY - rect.top);
+                    const hh = String(Math.floor(min / 60)).padStart(2, "0");
+                    const mm = String(min % 60).padStart(2, "0");
+                    onCreateAt(key, `${hh}:${mm}`);
+                  }}
+                >
+                  {/* current time line */}
+                  {isToday && nowMin >= START_HOUR * 60 && nowMin <= END_HOUR * 60 && (
+                    <div
+                      className="pointer-events-none absolute inset-x-0 z-20 border-t border-[var(--danger)]"
+                      style={{ top: minutesToY(nowMin) }}
+                    >
+                      <span className="absolute -left-1 -top-[3px] size-1.5 rounded-full bg-[var(--danger)]" />
+                    </div>
+                  )}
+
+                  {placed.map(({ sale, start, lane }) => {
+                    const isDragged = drag?.id === sale.id;
+                    const startMin = isDragged ? drag!.startMin : start;
+                    const durationMin = isDragged ? drag!.durationMin : sale.durationMin;
+                    const renderDayIndex = isDragged ? drag!.dayIndex : dayIndex;
+                    if (isDragged && renderDayIndex !== dayIndex) return null; // moved to other column
+                    const top = minutesToY(startMin);
+                    const height = (durationMin / 60) * HOUR_PX;
+                    const widthPct = 100 / lanes;
+                    return (
+                      <EventBlock
+                        key={sale.id}
+                        sale={sale}
+                        dragging={isDragged}
+                        style={{
+                          top,
+                          height: Math.max(28, height - 2),
+                          left: `calc(${lane * widthPct}% + 2px)`,
+                          width: `calc(${widthPct}% - 4px)`,
+                        }}
+                        onClick={() => !drag && onOpenSale(sale.id)}
+                        onPointerDownMove={(e) => {
+                          if (sale.stage === "cancelled") return;
+                          (e.target as Element).setPointerCapture?.(e.pointerId);
+                          const rect = bodyRef.current!.getBoundingClientRect();
+                          const pointerMin = yToMinutes(e.clientY - rect.top);
+                          setDrag({
+                            id: sale.id,
+                            mode: "move",
+                            grabOffsetMin: pointerMin - start,
+                            dayIndex,
+                            startMin: start,
+                            durationMin: sale.durationMin,
+                          });
+                        }}
+                        onPointerDownResize={(e) => {
+                          (e.target as Element).setPointerCapture?.(e.pointerId);
+                          setDrag({
+                            id: sale.id,
+                            mode: "resize",
+                            grabOffsetMin: 0,
+                            dayIndex,
+                            startMin: start,
+                            durationMin: sale.durationMin,
+                          });
+                        }}
+                      />
+                    );
+                  })}
+
+                  {/* render dragged block when it has moved INTO this column */}
+                  {drag &&
+                    drag.dayIndex === dayIndex &&
+                    !daySales.some((s) => s.id === drag.id) &&
+                    (() => {
+                      const sale = sales.find((s) => s.id === drag.id);
+                      if (!sale) return null;
+                      return (
+                        <EventBlock
+                          key={`ghost-${sale.id}`}
+                          sale={sale}
+                          dragging
+                          style={{
+                            top: minutesToY(drag.startMin),
+                            height: Math.max(28, (drag.durationMin / 60) * HOUR_PX - 2),
+                            left: "2px",
+                            right: "2px",
+                          }}
+                        />
+                      );
+                    })()}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,132 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { activityLog, flashSales, sellers, users } from "@/db/schema";
+import { istToUtc } from "@/lib/time";
+import { saleInputSchema, sellerInputSchema, type SaleInput } from "@/lib/validators";
+import type { SaleStage, SellerStage } from "@/lib/domain";
+
+function revalidateAll() {
+  revalidatePath("/", "layout");
+}
+
+async function log(opts: { saleId?: string; sellerId?: string; actorName?: string; action: string; detail?: string }) {
+  await db.insert(activityLog).values({
+    saleId: opts.saleId ?? null,
+    sellerId: opts.sellerId ?? null,
+    actorName: opts.actorName ?? null,
+    action: opts.action,
+    detail: opts.detail ?? null,
+  });
+}
+
+function toColumns(p: ReturnType<typeof saleInputSchema.parse>) {
+  return {
+    sellerId: p.sellerId,
+    pocUserId: p.pocUserId,
+    startsAt: istToUtc(p.dateISO, p.timeHHmm),
+    durationMin: p.durationMin,
+    stage: p.stage,
+    streamIds: p.streamIds ?? null,
+    customerDiscountPct: p.customerDiscountPct == null ? null : String(p.customerDiscountPct),
+    sellerBornePct: p.sellerBornePct == null ? null : String(p.sellerBornePct),
+    capInr: p.capInr,
+    payoutStatus: p.payoutStatus,
+    prepBannerDone: p.prepBannerDone,
+    prepScheduledLiveDone: p.prepScheduledLiveDone,
+    prepClevertapDone: p.prepClevertapDone,
+    prepWaBroadcastDone: p.prepWaBroadcastDone,
+    linkrunnerUrl: p.linkrunnerUrl ?? null,
+    ordersCount: p.ordersCount,
+    netGmvInr: p.netGmvInr,
+    notes: p.notes ?? null,
+    updatedAt: new Date(),
+  };
+}
+
+export async function createSale(input: SaleInput, actorName?: string): Promise<{ id: string }> {
+  const parsed = saleInputSchema.parse(input);
+  const [row] = await db
+    .insert(flashSales)
+    .values(toColumns(parsed))
+    .returning({ id: flashSales.id, fsNumber: flashSales.fsNumber });
+  await log({ saleId: row.id, actorName, action: "created", detail: `FS${row.fsNumber}` });
+  revalidateAll();
+  return { id: row.id };
+}
+
+export async function updateSale(id: string, input: SaleInput, actorName?: string): Promise<void> {
+  const parsed = saleInputSchema.parse(input);
+  await db.update(flashSales).set(toColumns(parsed)).where(eq(flashSales.id, id));
+  await log({ saleId: id, actorName, action: "edited" });
+  revalidateAll();
+}
+
+export async function patchSale(
+  id: string,
+  patch: Partial<{
+    stage: SaleStage;
+    prepBannerDone: boolean;
+    prepScheduledLiveDone: boolean;
+    prepClevertapDone: boolean;
+    prepWaBroadcastDone: boolean;
+    ordersCount: number | null;
+    netGmvInr: number | null;
+    notes: string | null;
+    linkrunnerUrl: string | null;
+    pocUserId: string;
+    payoutStatus: string;
+    customerDiscountPct: string | null;
+    sellerBornePct: string | null;
+    capInr: number | null;
+  }>,
+  actorName?: string,
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await db.update(flashSales).set({ ...(patch as any), updatedAt: new Date() }).where(eq(flashSales.id, id));
+  if (patch.stage) await log({ saleId: id, actorName, action: "stage_changed", detail: patch.stage });
+  revalidateAll();
+}
+
+export async function moveSale(id: string, startsAtISO: string, durationMin: number, actorName?: string): Promise<void> {
+  await db.update(flashSales).set({ startsAt: new Date(startsAtISO), durationMin, updatedAt: new Date() }).where(eq(flashSales.id, id));
+  await log({ saleId: id, actorName, action: "rescheduled" });
+  revalidateAll();
+}
+
+export async function cancelSale(id: string, actorName?: string): Promise<void> {
+  await db.update(flashSales).set({ stage: "cancelled", updatedAt: new Date() }).where(eq(flashSales.id, id));
+  await log({ saleId: id, actorName, action: "cancelled" });
+  revalidateAll();
+}
+
+export async function deleteSale(id: string): Promise<void> {
+  await db.delete(activityLog).where(eq(activityLog.saleId, id));
+  await db.delete(flashSales).where(eq(flashSales.id, id));
+  revalidateAll();
+}
+
+export async function createSeller(input: import("zod").input<typeof sellerInputSchema>): Promise<{ id: string }> {
+  const p = sellerInputSchema.parse(input);
+  const [row] = await db.insert(sellers).values({
+    name: p.name, ownerUserId: p.ownerUserId ?? null, stage: p.stage,
+    location: p.location ?? null, avgPriceInr: p.avgPriceInr,
+    contactHandle: p.contactHandle ?? null, lastContactAt: p.lastContactAt ?? null,
+    nextFollowupAt: p.nextFollowupAt ?? null, notes: p.notes ?? null, repeatCadence: p.repeatCadence ?? null,
+  }).returning({ id: sellers.id });
+  revalidateAll();
+  return { id: row.id };
+}
+
+export async function updateSeller(id: string, input: Partial<import("zod").input<typeof sellerInputSchema>>): Promise<void> {
+  await db.update(sellers).set({ ...input, avgPriceInr: input.avgPriceInr ?? undefined, updatedAt: new Date() }).where(eq(sellers.id, id));
+  revalidateAll();
+}
+
+/** Look up a user ID by name — used client-side to map selected operator to DB id. */
+export async function getUserIdByName(name: string): Promise<string | null> {
+  const [u] = await db.select({ id: users.id }).from(users).where(eq(users.name, name)).limit(1);
+  return u?.id ?? null;
+}

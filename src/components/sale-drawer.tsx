@@ -1,0 +1,316 @@
+"use client";
+
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Pencil, CopyPlus, Ban, ExternalLink, AlertTriangle, Link2 } from "lucide-react";
+import Link from "next/link";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { StageBadge, PayoutBadge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Avatar } from "@/components/ui/misc";
+import { Input } from "@/components/ui/input";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { useSaleActivity } from "@/hooks/queries";
+import { patchSale, cancelSale } from "@/server/actions";
+import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
+import { formatDateIST, formatTimeRange } from "@/lib/time";
+import { inr, num } from "@/lib/utils";
+import type { SaleDTO, UserDTO } from "@/lib/types";
+
+export function SaleDrawer({
+  sale,
+  users,
+  onClose,
+  onEdit,
+  onDuplicate,
+  currentUserName,
+}: {
+  sale: SaleDTO | null;
+  users: UserDTO[];
+  onClose: () => void;
+  onEdit: (sale: SaleDTO) => void;
+  onDuplicate: (sale: SaleDTO) => void;
+  currentUserName?: string;
+}) {
+  const qc = useQueryClient();
+  const { data: activity } = useSaleActivity(sale?.id ?? null);
+  const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+
+  if (!sale) return null;
+  const isPast = new Date(sale.startsAt).getTime() < Date.now();
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    try { await fn(); await qc.invalidateQueries(); }
+    finally { setBusy(false); }
+  }
+
+  const prepItems: { key: keyof SaleDTO; label: string }[] = [
+    { key: "prepBannerDone",         label: "Banner"         },
+    { key: "prepScheduledLiveDone",  label: "Scheduled live" },
+    { key: "prepClevertapDone",      label: "CleverTap"      },
+    { key: "prepWaBroadcastDone",    label: "WA broadcast"   },
+  ];
+
+  return (
+    <Sheet open={!!sale} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent width={480} className="flex flex-col">
+        <SheetTitle className="sr-only">{fsLabel(sale.fsNumber)} details</SheetTitle>
+
+        {/* Header */}
+        <div className="border-b border-[var(--border)] px-5 pb-4 pt-5">
+          <div className="mb-1 flex items-center gap-2 text-xs text-[var(--text-tertiary)]">
+            <span className="tnum font-medium">{fsLabel(sale.fsNumber)}</span>
+            {sale.hasClash && (
+              <span className="inline-flex items-center gap-1 text-[var(--danger)]">
+                <AlertTriangle className="size-3.5" strokeWidth={1.75} /> clash
+              </span>
+            )}
+          </div>
+          <h2 className="text-lg font-semibold text-[var(--text-primary)]"
+            style={sale.stage === "cancelled" ? { textDecoration: "line-through", opacity: 0.6 } : undefined}>
+            {sale.sellerName}
+          </h2>
+          <div className="mt-2"><StageBadge stage={sale.stage} /></div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-5 py-3">
+          <Button variant="secondary" size="sm" onClick={() => onEdit(sale)}>
+            <Pencil className="size-4" strokeWidth={1.75} /> Edit
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => onDuplicate(sale)}>
+            <CopyPlus className="size-4" strokeWidth={1.75} /> Duplicate +7d
+          </Button>
+          <Button variant="ghost" size="sm" asChild>
+            <Link href={`/tracker?fs=${sale.fsNumber}`}>
+              <ExternalLink className="size-4" strokeWidth={1.75} /> Tracker
+            </Link>
+          </Button>
+          {sale.stage !== "cancelled" && (
+            <Button
+              variant={confirmCancel ? "destructive-solid" : "destructive"}
+              size="sm"
+              disabled={busy}
+              onClick={() => confirmCancel
+                ? run(() => cancelSale(sale.id, currentUserName)).then(() => setConfirmCancel(false))
+                : setConfirmCancel(true)
+              }
+            >
+              <Ban className="size-4" strokeWidth={1.75} />
+              {confirmCancel ? "Confirm cancel" : "Cancel sale"}
+            </Button>
+          )}
+        </div>
+
+        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+          {/* Schedule */}
+          <Section title="Schedule">
+            <Row label="When">{formatDateIST(sale.startsAt, "EEE, d MMM yyyy")}</Row>
+            <Row label="Time">
+              <span className="tnum">{formatTimeRange(sale.startsAt, sale.durationMin)}</span>
+              <span className="ml-1 text-[var(--text-tertiary)]">· {sale.durationMin} min</span>
+            </Row>
+          </Section>
+
+          {/* POC */}
+          <Section title="Ownership">
+            <Row label="POC">
+              <Select
+                value={sale.pocUserId}
+                onValueChange={(v) => run(() => patchSale(sale.id, { pocUserId: v }, currentUserName))}
+              >
+                <SelectTrigger className="h-8 w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {users.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Row>
+          </Section>
+
+          {/* Stage */}
+          <Section title="Stage">
+            <Select
+              value={sale.stage}
+              onValueChange={(v) => run(() => patchSale(sale.id, { stage: v as SaleDTO["stage"] }, currentUserName))}
+            >
+              <SelectTrigger className="h-8 w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SALE_STAGES.map((s) => (
+                  <SelectItem key={s} value={s}>{STAGE_META[s].label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Section>
+
+          {/* Commercials */}
+          <Section title="Commercials">
+            <CommercialsEditor sale={sale} onSaved={() => qc.invalidateQueries()} />
+          </Section>
+
+          {/* Prep */}
+          <Section title="Prep checklist">
+            <div className="grid grid-cols-2 gap-2">
+              {prepItems.map((p) => (
+                <label
+                  key={p.key as string}
+                  className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] px-3 text-sm hover:bg-[var(--surface-2)] transition-colors"
+                >
+                  <Checkbox
+                    checked={!!sale[p.key]}
+                    disabled={busy}
+                    onCheckedChange={(v) => run(() => patchSale(sale.id, { [p.key]: !!v } as Record<string, boolean>, currentUserName))}
+                  />
+                  {p.label}
+                </label>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center gap-2 text-sm">
+              <Link2 className="size-4 text-[var(--text-tertiary)]" strokeWidth={1.75} />
+              {sale.linkrunnerUrl
+                ? <a href={sale.linkrunnerUrl} target="_blank" rel="noreferrer" className="truncate text-[var(--info)] hover:underline">{sale.linkrunnerUrl}</a>
+                : <span className="text-[var(--text-tertiary)]">No Linkrunner URL</span>
+              }
+            </div>
+          </Section>
+
+          {/* Outcome */}
+          {isPast && (
+            <Section title="Outcome">
+              <OutcomeEditor sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
+            </Section>
+          )}
+
+          {/* Notes */}
+          <Section title="Notes">
+            <p className="whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
+              {sale.notes || <span className="text-[var(--text-tertiary)]">No notes.</span>}
+            </p>
+          </Section>
+
+          {/* Activity */}
+          {activity && activity.length > 0 && (
+            <Section title="Activity">
+              <ul className="space-y-2">
+                {activity.map((a) => (
+                  <li key={a.id} className="flex items-start gap-2 text-xs">
+                    <Avatar name={a.actorName ?? "?"} size={18} />
+                    <div className="text-[var(--text-secondary)]">
+                      <span className="font-medium text-[var(--text-primary)]">{a.actorName ?? "Someone"}</span>{" "}
+                      {a.action.replace(/_/g, " ")}
+                      {a.detail ? ` · ${a.detail}` : ""}
+                      <span className="ml-1 text-[var(--text-tertiary)]">· {formatDateIST(a.createdAt, "d MMM, h:mm a")}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)]">{title}</h3>
+      <div className="space-y-2">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm">
+      <span className="text-[var(--text-secondary)]">{label}</span>
+      <span className="text-right text-[var(--text-primary)]">{children}</span>
+    </div>
+  );
+}
+
+function CommercialsEditor({ sale, onSaved }: { sale: SaleDTO; onSaved: () => void }) {
+  const [cust, setCust] = useState(sale.customerDiscountPct?.toString() ?? "");
+  const [seller, setSeller] = useState(sale.sellerBornePct?.toString() ?? "");
+  const [cap, setCap] = useState(sale.capInr?.toString() ?? "");
+  const [payout, setPayout] = useState(sale.payoutStatus);
+  const [busy, setBusy] = useState(false);
+  const zoop = cust && seller ? +cust - +seller : null;
+
+  async function save() {
+    setBusy(true);
+    try {
+      await patchSale(sale.id, {
+        customerDiscountPct: cust ? cust : null,
+        sellerBornePct: seller ? seller : null,
+        capInr: cap ? +cap : null,
+        payoutStatus: payout,
+      });
+      onSaved();
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-3 gap-2">
+        <LabeledMini label="Cust %"><Input className="h-8" type="number" step="0.5" value={cust} onChange={(e) => setCust(e.target.value)} /></LabeledMini>
+        <LabeledMini label="Seller %"><Input className="h-8" type="number" step="0.5" value={seller} onChange={(e) => setSeller(e.target.value)} /></LabeledMini>
+        <LabeledMini label="Cap ₹"><Input className="h-8" type="number" value={cap} onChange={(e) => setCap(e.target.value)} /></LabeledMini>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-[var(--text-tertiary)]">Zoop bears {zoop != null ? `${zoop}%` : "—"}</span>
+        <Select value={payout} onValueChange={(v) => setPayout(v as SaleDTO["payoutStatus"])}>
+          <SelectTrigger className="h-8 w-32"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {PAYOUT_STATUSES.map((p) => (<SelectItem key={p} value={p}>{PAYOUT_META[p].label}</SelectItem>))}
+          </SelectContent>
+        </Select>
+      </div>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={save}>Save commercials</Button>
+    </div>
+  );
+}
+
+function OutcomeEditor({ sale, onSaved, currentUserName }: { sale: SaleDTO; onSaved: () => void; currentUserName?: string }) {
+  const [orders, setOrders] = useState(sale.ordersCount?.toString() ?? "");
+  const [gmv, setGmv] = useState(sale.netGmvInr?.toString() ?? "");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-2">
+        <LabeledMini label="Orders"><Input className="h-8" type="number" value={orders} onChange={(e) => setOrders(e.target.value)} /></LabeledMini>
+        <LabeledMini label="Net GMV ₹"><Input className="h-8" type="number" value={gmv} onChange={(e) => setGmv(e.target.value)} /></LabeledMini>
+      </div>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
+        setBusy(true);
+        try {
+          await patchSale(sale.id, { ordersCount: orders ? +orders : null, netGmvInr: gmv ? +gmv : null }, currentUserName);
+          onSaved();
+        } finally { setBusy(false); }
+      }}>
+        Save outcome
+      </Button>
+    </div>
+  );
+}
+
+function LabeledMini({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <span className="text-[11px] text-[var(--text-tertiary)]">{label}</span>
+      {children}
+    </div>
+  );
+}
