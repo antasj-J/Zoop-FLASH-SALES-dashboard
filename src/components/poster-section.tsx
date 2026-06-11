@@ -51,6 +51,8 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   const generating = !!job && job.step !== "done" && !job.error;
   const appShown = job?.result?.app ?? app;
   const waShown = job?.result?.wa ?? wa;
+  // Once the app banner exists, show it even while the WhatsApp banner is still cooking.
+  const waPending = generating && !!appShown;
 
   // Load cached banners + seller config + logo on open.
   useEffect(() => {
@@ -111,7 +113,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
         <div className="flex h-16 items-center justify-center gap-2 text-xs text-[var(--text-tertiary)]">
           <PikachuSpinner size={20} /> Loading…
         </div>
-      ) : generating ? (
+      ) : generating && !appShown ? (
         // Generating state — runs in the background; safe to close the drawer
         <div className="flex flex-col items-center gap-2 py-6 text-center">
           <PikachuSpinner size={40} />
@@ -122,19 +124,25 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
           </div>
         </div>
       ) : appShown ? (
-        // Result
+        // Result (app banner saved; WhatsApp may still be generating)
         <div className="space-y-3">
           <Banner label="App banner · 16:9" src={appShown} onDownload={() => download(appShown, "webp")} />
           {waShown ? (
             <Banner label="WhatsApp · 3:4" src={waShown} onDownload={() => download(waShown, "jpg")} narrow />
+          ) : waPending ? (
+            <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-[var(--border-strong)] py-4 text-xs text-[var(--text-secondary)]">
+              <PikachuSpinner size={18} /> Generating WhatsApp banner…
+            </div>
           ) : (
             <p className="text-[11px] text-[var(--text-tertiary)]">
               WhatsApp banner needs the Zoop logo — upload it once in Settings.
             </p>
           )}
-          <button onClick={run} className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
-            <RefreshCw className="size-3.5" strokeWidth={1.75} /> Regenerate
-          </button>
+          {!waPending && (
+            <button onClick={run} className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+              <RefreshCw className="size-3.5" strokeWidth={1.75} /> Regenerate
+            </button>
+          )}
         </div>
       ) : (
         // Empty — choose look + generate

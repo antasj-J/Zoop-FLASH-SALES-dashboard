@@ -48,7 +48,18 @@ export function PosterJobsProvider({ children }: { children: React.ReactNode }) 
       // Fire and forget — not tied to any component lifecycle.
       (async () => {
         try {
-          const res = await generatePosters(input, (step) => patch(saleId, { step }));
+          const res = await generatePosters(
+            input,
+            (step) => patch(saleId, { step }),
+            // Persist + show the app banner as soon as it's ready (~2 min), so it
+            // sticks even if the WhatsApp step or a refresh interrupts the rest.
+            async (appUrl) => {
+              patch(saleId, { step: "wa", result: { app: appUrl, wa: null } });
+              try { await saveSaleBanners(saleId, appUrl, null); } catch {}
+              popPikachu();
+              qc.invalidateQueries({ queryKey: ["sales"] });
+            },
+          );
           patch(saleId, { step: null });
           await saveSaleBanners(saleId, res.appDataUrl, res.waDataUrl);
           patch(saleId, { step: "done", result: { app: res.appDataUrl, wa: res.waDataUrl } });

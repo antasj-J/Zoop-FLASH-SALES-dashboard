@@ -250,10 +250,13 @@ export interface PosterResult {
   waDataUrl: string | null; // compressed jpg data URL (null if no logo)
 }
 
-/** Full pipeline: app banner (always) + WhatsApp banner (if logo provided). */
+/** Full pipeline: app banner (always) + WhatsApp banner (if logo provided).
+ *  `onApp` fires the moment the app banner is ready so it can be saved/shown
+ *  before the (slower) WhatsApp banner finishes. */
 export async function generatePosters(
   input: PosterInput,
   onStep?: (step: PosterStep) => void,
+  onApp?: (appDataUrl: string) => void,
 ): Promise<PosterResult> {
   const hasPhoto = !!input.photoB64;
   const subs = input.subcats.length ? input.subcats : ["New Arrivals"];
@@ -263,6 +266,7 @@ export async function generatePosters(
   const appB64 = await callWorker(appPrompt, "1536x864", input.photoB64, null);
   onStep?.("compress-app");
   const appDataUrl = await compress(appB64, 95, "webp");
+  onApp?.(appDataUrl); // ← persist + show immediately
 
   let waDataUrl: string | null = null;
   if (input.logoB64) {
