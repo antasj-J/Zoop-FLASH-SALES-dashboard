@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Sparkles, Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { dayLabelFromISO, POSTER_THEMES, POSTER_CATEGORIES, SUBCATS, type PosterStep } from "@/lib/poster";
 import { usePosterJobs } from "@/components/poster-jobs";
@@ -42,6 +43,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   const [theme, setTheme] = useState<string>("ZOOP Theme");
   const [category, setCategory] = useState<string>("");
   const [subcats, setSubcats] = useState<string[]>([]);
+  const [extra, setExtra] = useState<string>("");
   function toggleSub(v: string) {
     setSubcats((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : cur.length >= 3 ? cur : [...cur, v]));
   }
@@ -85,12 +87,13 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
       day: dayLabelFromISO(sale.startsAt, today, tomorrow, dateKey),
       time: istTimeValue(sale.startsAt),
       discount: discount || "20",
+      extra: extra.trim() || undefined,
       theme,
       subcats,
       photoB64: seller?.photoB64 ?? null,
       logoB64: logo,
     });
-  }, [sale, seller, logo, discount, theme, subcats, start]);
+  }, [sale, seller, logo, discount, extra, theme, subcats, start]);
 
   function download(dataUrl: string, ext: string) {
     const a = document.createElement("a");
@@ -153,6 +156,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
           </p>
           <PosterControls
             discount={discount} setDiscount={setDiscount}
+            extra={extra} setExtra={setExtra}
             theme={theme} setTheme={setTheme}
             category={category} setCategory={(c) => { setCategory(c); setSubcats([]); }}
             subcats={subcats} toggleSub={toggleSub}
@@ -170,8 +174,9 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
 
 const DISCOUNTS = ["10", "20", "30", "40", "50", "60", "70", "80"];
 
-function PosterControls({ discount, setDiscount, theme, setTheme, category, setCategory, subcats, toggleSub }: {
+function PosterControls({ discount, setDiscount, extra, setExtra, theme, setTheme, category, setCategory, subcats, toggleSub }: {
   discount: string; setDiscount: (v: string) => void;
+  extra: string; setExtra: (v: string) => void;
   theme: string; setTheme: (v: string) => void;
   category: string; setCategory: (v: string) => void;
   subcats: string[]; toggleSub: (v: string) => void;
@@ -240,6 +245,15 @@ function PosterControls({ discount, setDiscount, theme, setTheme, category, setC
           </div>
         </div>
       )}
+      <div className="space-y-1">
+        <Label className="text-[11px]">Extra offer (optional)</Label>
+        <Input
+          className="h-8"
+          value={extra}
+          onChange={(e) => setExtra(e.target.value)}
+          placeholder="e.g. Extra 10% from Zoop · Free shipping"
+        />
+      </div>
     </div>
   );
 }
