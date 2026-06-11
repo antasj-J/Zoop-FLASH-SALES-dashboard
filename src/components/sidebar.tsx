@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Calendar, LayoutList, Store, KanbanSquare, BarChart3 } from "lucide-react";
+import { Calendar, LayoutList, Store, KanbanSquare, BarChart3, Settings } from "lucide-react";
 import { Avatar } from "@/components/ui/misc";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/performance", label: "Performance", icon: BarChart3,    color: "#059669" },
   { href: "/sellers",     label: "Sellers",     icon: Store,        color: "#f59e0b" },
   { href: "/pipeline",    label: "Pipeline",    icon: KanbanSquare, color: "#8b5cf6" },
+  { href: "/admin",       label: "Settings",    icon: Settings,     color: "#52525b" },
 ] as const;
 
 /** Compact 60px icon rail (TradingView-style) so the calendar gets the room. */

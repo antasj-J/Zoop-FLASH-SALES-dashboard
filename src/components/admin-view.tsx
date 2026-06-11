@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/misc";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useEffect } from "react";
 import { useUsers } from "@/hooks/queries";
+import { setSetting } from "@/server/actions";
 import type { UserDTO } from "@/lib/types";
 
 // Simple user list — no auth/roles needed since the app is open access.
@@ -36,7 +38,7 @@ export function AdminView({ initialUsers }: { initialUsers: UserDTO[] }) {
           </>
         }
       />
-      <div className="min-h-0 flex-1 overflow-auto p-6">
+      <div className="min-h-0 flex-1 space-y-6 overflow-auto p-6">
         <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
           <table className="w-full text-sm">
             <thead>
@@ -58,9 +60,52 @@ export function AdminView({ initialUsers }: { initialUsers: UserDTO[] }) {
             </tbody>
           </table>
         </div>
+
+        <LogoSetting />
       </div>
       <AddMemberModal open={adding} onOpenChange={setAdding} onSaved={() => qc.invalidateQueries({ queryKey: ["users"] })} />
     </>
+  );
+}
+
+/** Zoop logo PNG — stored once, used by the WhatsApp poster generator. */
+function LogoSetting() {
+  const [logo, setLogo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/settings?key=zoop_logo_b64").then((r) => r.json()).then((d) => setLogo(d.value ?? null));
+  }, []);
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = async (ev) => {
+      const url = ev.target?.result as string;
+      const raw = url.split(",")[1]; // store raw base64 (no prefix) for the worker
+      setBusy(true);
+      try { await setSetting("zoop_logo_b64", raw); setLogo(raw); }
+      finally { setBusy(false); }
+    };
+    rd.readAsDataURL(f);
+  }
+
+  return (
+    <div className="max-w-md rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h3 className="mb-1 text-sm font-semibold text-[var(--text-primary)]">Zoop logo (for WhatsApp posters)</h3>
+      <p className="mb-3 text-xs text-[var(--text-secondary)]">
+        Upload the Zoop logo PNG once. It&apos;s baked into the seller WhatsApp banners. Without it, only the app banner is generated.
+      </p>
+      {logo && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={`data:image/png;base64,${logo}`} alt="Zoop logo" className="mb-3 max-h-12 rounded-md bg-[var(--surface-2)] p-1" />
+      )}
+      <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-[var(--border-strong)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--blue)]">
+        {busy ? "Saving…" : logo ? "Replace logo PNG" : "Upload logo PNG"}
+        <input type="file" accept="image/png" className="hidden" onChange={onFile} />
+      </label>
+    </div>
   );
 }
 

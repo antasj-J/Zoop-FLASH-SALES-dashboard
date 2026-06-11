@@ -43,6 +43,11 @@ export const sellers = pgTable("sellers", {
   nextFollowupAt: date("next_followup_at"),
   notes: text("notes"),
   repeatCadence: text("repeat_cadence"),
+  // Poster generator (set once per seller)
+  photoB64: text("photo_b64"),
+  posterCategory: text("poster_category"),
+  posterSubcats: text("poster_subcats").array(),
+  posterTheme: text("poster_theme").default("ZOOP Theme"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -87,8 +92,16 @@ export const flashSales = pgTable("flash_sales", {
   totalCostsInr: integer("total_costs_inr"),
   profitLossInr: integer("profit_loss_inr"),
   notes: text("notes"),
+  // Cached generated Live-Loot posters (so we only spend the API once per sale)
+  appBannerB64: text("app_banner_b64"),
+  waBannerB64: text("wa_banner_b64"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value"),
 });
 
 export const activityLog = pgTable("activity_log", {

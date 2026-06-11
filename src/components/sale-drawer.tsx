@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { PosterSection } from "@/components/poster-section";
 import { useSaleActivity } from "@/hooks/queries";
 import { patchSale, cancelSale } from "@/server/actions";
 import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
@@ -203,6 +204,9 @@ export function SaleDrawer({
 
           {/* Streams & links — colorful, always-visible, editable */}
           <StreamLinks sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
+
+          {/* Live Loot posters — auto-generated for comms */}
+          <PosterSection sale={sale} />
 
           {/* Notes */}
           <Section title="Notes">

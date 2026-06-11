@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { activityLog, flashSales, sellers, users } from "@/db/schema";
+import { activityLog, flashSales, sellers, users, settings } from "@/db/schema";
 import { istToUtc } from "@/lib/time";
 import { saleInputSchema, sellerInputSchema, type SaleInput } from "@/lib/validators";
 import type { SaleStage, SellerStage } from "@/lib/domain";
@@ -123,6 +123,27 @@ export async function createSeller(input: import("zod").input<typeof sellerInput
 
 export async function updateSeller(id: string, input: Partial<import("zod").input<typeof sellerInputSchema>>): Promise<void> {
   await db.update(sellers).set({ ...input, avgPriceInr: input.avgPriceInr ?? undefined, updatedAt: new Date() }).where(eq(sellers.id, id));
+  revalidateAll();
+}
+
+/** Save the seller-level poster config (photo set once + category/subcats/theme). */
+export async function updateSellerPoster(
+  id: string,
+  patch: { photoB64?: string | null; posterCategory?: string | null; posterSubcats?: string[] | null; posterTheme?: string | null },
+): Promise<void> {
+  await db.update(sellers).set({ ...patch, updatedAt: new Date() }).where(eq(sellers.id, id));
+  revalidateAll();
+}
+
+/** Cache the generated posters on the sale (so we only spend the API once). */
+export async function saveSaleBanners(id: string, appBannerB64: string | null, waBannerB64: string | null): Promise<void> {
+  await db.update(flashSales).set({ appBannerB64, waBannerB64, updatedAt: new Date() }).where(eq(flashSales.id, id));
+  revalidateAll();
+}
+
+/** Global key/value (used for the Zoop logo PNG needed by the WhatsApp poster). */
+export async function setSetting(key: string, value: string | null): Promise<void> {
+  await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
   revalidateAll();
 }
 

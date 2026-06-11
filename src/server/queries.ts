@@ -2,7 +2,7 @@ import "server-only";
 import { desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { activityLog, flashSales, sellers, users } from "@/db/schema";
+import { activityLog, flashSales, sellers, users, settings } from "@/db/schema";
 import { endsAt } from "@/lib/time";
 import { findClashes, type ClashCandidate } from "@/lib/clash";
 import type { ActivityDTO, SaleDTO, ScoreboardRow, SellerDTO, UserDTO } from "@/lib/types";
@@ -135,6 +135,10 @@ export async function getSellers(): Promise<SellerDTO[]> {
       nextFollowupAt: r.seller.nextFollowupAt,
       notes: r.seller.notes,
       repeatCadence: r.seller.repeatCadence,
+      hasPhoto: !!r.seller.photoB64,
+      posterCategory: r.seller.posterCategory,
+      posterSubcats: r.seller.posterSubcats ?? null,
+      posterTheme: r.seller.posterTheme ?? "ZOOP Theme",
       livesDone: Number(a?.lives ?? 0),
       booked: Number(a?.booked ?? 0),
       cancelled: Number(a?.cancelled ?? 0),
@@ -144,6 +148,35 @@ export async function getSellers(): Promise<SellerDTO[]> {
       avgGmvPerLive: a?.avgGmv != null ? Math.round(Number(a.avgGmv)) : null,
     } satisfies SellerDTO;
   });
+}
+
+/** Heavy base64 fetched on demand (kept out of list payloads). */
+export async function getSellerPoster(id: string) {
+  const [s] = await db
+    .select({
+      photoB64: sellers.photoB64,
+      category: sellers.posterCategory,
+      subcats: sellers.posterSubcats,
+      theme: sellers.posterTheme,
+    })
+    .from(sellers)
+    .where(eq(sellers.id, id))
+    .limit(1);
+  return s ?? null;
+}
+
+export async function getSaleBanners(id: string) {
+  const [s] = await db
+    .select({ app: flashSales.appBannerB64, wa: flashSales.waBannerB64 })
+    .from(flashSales)
+    .where(eq(flashSales.id, id))
+    .limit(1);
+  return s ?? { app: null, wa: null };
+}
+
+export async function getSetting(key: string): Promise<string | null> {
+  const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+  return row?.value ?? null;
 }
 
 export async function getActivityForSale(saleId: string, limit = 8): Promise<ActivityDTO[]> {

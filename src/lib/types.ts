@@ -21,6 +21,10 @@ export interface SellerDTO {
   nextFollowupAt: string | null;
   notes: string | null;
   repeatCadence: string | null;
+  hasPhoto: boolean;
+  posterCategory: string | null;
+  posterSubcats: string[] | null;
+  posterTheme: string;
   livesDone: number;
   booked: number;
   cancelled: number;
