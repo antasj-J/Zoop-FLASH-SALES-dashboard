@@ -212,6 +212,25 @@ async function compress(b64: string, maxKb: number, format: "webp" | "jpg"): Pro
   });
 }
 
+/** Downscale + recompress an uploaded photo to keep it small (<~300kb).
+ *  Returns raw base64 (no data: prefix), matching the worker contract. */
+export async function downscalePhoto(dataUrl: string, maxDim = 1100): Promise<string> {
+  const img = await loadImg(dataUrl);
+  const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+  const w = Math.round(img.width * scale);
+  const h = Math.round(img.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  // white matte so transparent PNGs don't go black as JPEG
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const out = canvas.toDataURL("image/jpeg", 0.85);
+  return out.split(",")[1];
+}
+
 export interface PosterInput {
   seller: string;
   day: string;       // "Today" / "Saturday" etc.

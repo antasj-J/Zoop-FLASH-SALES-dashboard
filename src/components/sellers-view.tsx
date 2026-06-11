@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSellers, useUsers } from "@/hooks/queries";
 import { updateSeller, createSeller, deleteSeller, updateSellerPoster } from "@/server/actions";
 import { SELLER_STAGES, SELLER_STAGE_META } from "@/lib/domain";
-import { POSTER_CATEGORIES, POSTER_THEMES, SUBCATS } from "@/lib/poster";
+import { downscalePhoto } from "@/lib/poster";
 import { formatDateIST } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
 import type { SellerDTO } from "@/lib/types";
@@ -232,12 +232,8 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       contactHandle: x?.contactHandle ?? "",
       repeatCadence: x?.repeatCadence ?? "",
       notes: x?.notes ?? "",
-      // poster setup
-      category: x?.posterCategory ?? "",
-      subcats: x?.posterSubcats ?? [],
-      theme: x?.posterTheme ?? "ZOOP Theme",
       hasPhoto: x?.hasPhoto ?? false,
-      newPhotoB64: null as string | null, // raw base64 (no prefix) when replaced
+      newPhotoB64: null as string | null, // downscaled raw base64 (no prefix) when replaced
     };
   }
 
@@ -245,18 +241,12 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
     const file = e.target.files?.[0];
     if (!file) return;
     const rd = new FileReader();
-    rd.onload = (ev) => {
-      const url = ev.target?.result as string;
-      setForm((f) => ({ ...f, newPhotoB64: url.split(",")[1], hasPhoto: true }));
+    rd.onload = async (ev) => {
+      // Downscale before storing so it stays well under the action body limit.
+      const b64 = await downscalePhoto(ev.target?.result as string);
+      setForm((f) => ({ ...f, newPhotoB64: b64, hasPhoto: true }));
     };
     rd.readAsDataURL(file);
-  }
-  function toggleSub(v: string) {
-    setForm((f) => {
-      if (f.subcats.includes(v)) return { ...f, subcats: f.subcats.filter((x) => x !== v) };
-      if (f.subcats.length >= 3) return f;
-      return { ...f, subcats: [...f.subcats, v] };
-    });
   }
 
   async function submit(e: React.FormEvent) {
@@ -274,17 +264,12 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       repeatCadence: form.repeatCadence || null,
       notes: form.notes || null,
     };
-    const poster = {
-      posterCategory: form.category || null,
-      posterSubcats: form.subcats.length ? form.subcats : null,
-      posterTheme: form.theme,
-      ...(form.newPhotoB64 ? { photoB64: form.newPhotoB64 } : {}),
-    };
     try {
       let id = s?.id;
       if (isNew) { const r = await createSeller(payload); id = r.id; }
       else if (s) await updateSeller(s.id, payload);
-      if (id) await updateSellerPoster(id, poster);
+      // Only the seller photo lives at seller level (theme/category vary per live).
+      if (id && form.newPhotoB64) await updateSellerPoster(id, { photoB64: form.newPhotoB64 });
       onSaved();
       onClose();
     } catch (e) {
@@ -342,65 +327,20 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
             <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
           </div>
 
-          {/* Poster setup — used to auto-generate Live Loot banners for every live */}
-          <div className="space-y-3 rounded-lg border border-[var(--zoop-yellow)]/40 p-3"
+          {/* Seller photo — the one poster input set at seller level.
+              Theme / category / sub-categories are chosen per live in the drawer. */}
+          <div className="space-y-2 rounded-lg border border-[var(--zoop-yellow)]/40 p-3"
             style={{ background: "linear-gradient(135deg, rgba(255,214,10,0.10), rgba(59,130,246,0.05))" }}>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Poster setup (for auto-generated Live Loot banners)
-            </div>
-            <div className="space-y-1.5">
-              <Label>Seller photo {form.hasPhoto && <span className="text-[var(--success)]">· set ✓</span>}</Label>
-              <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--blue)]">
-                📸 {form.hasPhoto ? "Replace photo" : "Upload seller photo"} — clear face, good light
-                <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
-              </label>
-              {form.newPhotoB64 && (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={`data:image/*;base64,${form.newPhotoB64}`} alt="" className="mt-1 max-h-20 rounded-md border border-[var(--border)]" />
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Category</Label>
-                <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v, subcats: [] })}>
-                  <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
-                  <SelectContent>
-                    {POSTER_CATEGORIES.map((c) => (<SelectItem key={c} value={c}>{c}</SelectItem>))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Theme</Label>
-                <Select value={form.theme} onValueChange={(v) => setForm({ ...form, theme: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {POSTER_THEMES.map((t) => (<SelectItem key={t} value={t}>{t}</SelectItem>))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {form.category && SUBCATS[form.category] && (
-              <div className="space-y-1.5">
-                <Label>Sub-categories (shown on banner · pick up to 3)</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBCATS[form.category].map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      onClick={() => toggleSub(sc)}
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                        form.subcats.includes(sc)
-                          ? "border-[var(--blue)] bg-[var(--blue)] text-white"
-                          : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--blue)]",
-                      )}
-                    >
-                      {sc}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <Label>Seller photo {form.hasPhoto && <span className="text-[var(--success)]">· set ✓</span>}</Label>
+            <label className="flex cursor-pointer items-center gap-2 rounded-md border border-dashed border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:border-[var(--blue)]">
+              📸 {form.hasPhoto ? "Replace photo" : "Upload seller photo"} — clear face, good light
+              <input type="file" accept="image/*" className="hidden" onChange={onPhoto} />
+            </label>
+            {form.newPhotoB64 && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img src={`data:image/jpeg;base64,${form.newPhotoB64}`} alt="" className="max-h-24 rounded-md border border-[var(--border)]" />
             )}
+            <p className="text-[11px] text-[var(--text-tertiary)]">Used as the seller&apos;s face on every auto-generated Live Loot poster.</p>
           </div>
 
           {err && <p className="text-sm text-[var(--danger)]">{err}</p>}

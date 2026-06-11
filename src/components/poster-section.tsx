@@ -3,9 +3,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { Sparkles, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { saveSaleBanners } from "@/server/actions";
-import { generatePosters, dayLabelFromISO, type PosterStep } from "@/lib/poster";
+import {
+  generatePosters, dayLabelFromISO, POSTER_THEMES, POSTER_CATEGORIES, SUBCATS, type PosterStep,
+} from "@/lib/poster";
 import { istDateKey, istTimeValue } from "@/lib/time";
+import { cn } from "@/lib/utils";
 import type { SaleDTO } from "@/lib/types";
 
 interface SellerPoster {
@@ -31,6 +36,13 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   const [loading, setLoading] = useState(true);
   const [gen, setGen] = useState<PosterStep | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Per-live poster choices (theme / category / sub-categories)
+  const [theme, setTheme] = useState<string>("ZOOP Theme");
+  const [category, setCategory] = useState<string>("");
+  const [subcats, setSubcats] = useState<string[]>([]);
+  function toggleSub(v: string) {
+    setSubcats((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : cur.length >= 3 ? cur : [...cur, v]));
+  }
 
   // Load cached banners + seller config + logo on open.
   useEffect(() => {
@@ -46,6 +58,10 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
       setWa(b.wa ?? null);
       setSeller(s);
       setLogo(set.value ?? null);
+      // seed from any saved seller defaults, else leave ZOOP / empty
+      if (s?.theme) setTheme(s.theme);
+      if (s?.category) setCategory(s.category);
+      if (s?.subcats?.length) setSubcats(s.subcats);
       setLoading(false);
     });
     return () => { live = false; };
@@ -67,8 +83,8 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
           day: dayLabelFromISO(sale.startsAt, today, tomorrow, dateKey),
           time: istTimeValue(sale.startsAt),
           discount: String(sale.customerDiscountPct),
-          theme: seller?.theme ?? "ZOOP Theme",
-          subcats: seller?.subcats ?? [],
+          theme,
+          subcats,
           photoB64: seller?.photoB64 ?? null,
           logoB64: logo, // raw base64 (no prefix); enables the WA banner
         },
@@ -82,7 +98,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
     } finally {
       setGen(null);
     }
-  }, [sale, seller, logo]);
+  }, [sale, seller, logo, theme, category, subcats]);
 
   function download(dataUrl: string, ext: string) {
     const a = document.createElement("a");
@@ -129,12 +145,17 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
           </button>
         </div>
       ) : (
-        // Empty — offer to generate
-        <div className="space-y-2">
+        // Empty — choose look + generate
+        <div className="space-y-3">
           <p className="text-xs text-[var(--text-secondary)]">
             Auto-builds an app banner (and a WhatsApp banner if the logo is set) from this sale&apos;s
-            discount, day &amp; time{seller?.photoB64 ? " using the seller's photo" : " (no seller photo set — add one on the Sellers page for the seller's face)"}.
+            discount, day &amp; time{seller?.photoB64 ? " using the seller's photo" : " (no seller photo set — add one on the Sellers page)"}.
           </p>
+          <PosterControls
+            theme={theme} setTheme={setTheme}
+            category={category} setCategory={(c) => { setCategory(c); setSubcats([]); }}
+            subcats={subcats} toggleSub={toggleSub}
+          />
           <Button variant="primary" onClick={run}>
             <Sparkles className="size-4" strokeWidth={1.75} /> Generate posters
           </Button>
@@ -143,6 +164,59 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
 
       {err && <p className="mt-2 text-xs text-[var(--danger)]">{err}</p>}
     </section>
+  );
+}
+
+function PosterControls({ theme, setTheme, category, setCategory, subcats, toggleSub }: {
+  theme: string; setTheme: (v: string) => void;
+  category: string; setCategory: (v: string) => void;
+  subcats: string[]; toggleSub: (v: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1">
+          <Label className="text-[11px]">Theme</Label>
+          <Select value={theme} onValueChange={setTheme}>
+            <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {POSTER_THEMES.map((t) => (<SelectItem key={t} value={t}>{t}</SelectItem>))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label className="text-[11px]">Category</Label>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger className="h-8"><SelectValue placeholder="—" /></SelectTrigger>
+            <SelectContent>
+              {POSTER_CATEGORIES.map((c) => (<SelectItem key={c} value={c}>{c}</SelectItem>))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      {category && SUBCATS[category] && (
+        <div className="space-y-1">
+          <Label className="text-[11px]">Sub-categories on banner · pick up to 3</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {SUBCATS[category].map((sc) => (
+              <button
+                key={sc}
+                type="button"
+                onClick={() => toggleSub(sc)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                  subcats.includes(sc)
+                    ? "border-[var(--blue)] bg-[var(--blue)] text-white"
+                    : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--blue)]",
+                )}
+              >
+                {sc}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
