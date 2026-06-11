@@ -76,6 +76,7 @@ export async function patchSale(
     netGmvInr: number | null;
     notes: string | null;
     linkrunnerUrl: string | null;
+    streamIds: string[] | null;
     pocUserId: string;
     payoutStatus: string;
     customerDiscountPct: string | null;

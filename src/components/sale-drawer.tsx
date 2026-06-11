@@ -196,14 +196,10 @@ export function SaleDrawer({
                 </label>
               ))}
             </div>
-            <div className="mt-3 flex items-center gap-2 text-sm">
-              <Link2 className="size-4 text-[var(--text-tertiary)]" strokeWidth={1.75} />
-              {sale.linkrunnerUrl
-                ? <a href={sale.linkrunnerUrl} target="_blank" rel="noreferrer" className="truncate text-[var(--info)] hover:underline">{sale.linkrunnerUrl}</a>
-                : <span className="text-[var(--text-tertiary)]">No Linkrunner URL</span>
-              }
-            </div>
           </Collapsible>
+
+          {/* Streams & links — colorful, always-visible, editable */}
+          <StreamLinks sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
 
           {/* Notes */}
           <Section title="Notes">
@@ -250,6 +246,52 @@ function Collapsible({ label, summary, open, onToggle, children }: {
       </button>
       {open && <div className="border-t border-[var(--border)] p-3">{children}</div>}
     </div>
+  );
+}
+
+function StreamLinks({ sale, onSaved, currentUserName }: {
+  sale: SaleDTO; onSaved: () => void; currentUserName?: string;
+}) {
+  const [streams, setStreams] = useState((sale.streamIds ?? []).join(", "));
+  const [url, setUrl] = useState(sale.linkrunnerUrl ?? "");
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    try {
+      await patchSale(sale.id, {
+        streamIds: streams.trim() ? streams.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean) : null,
+        linkrunnerUrl: url.trim() || null,
+      }, currentUserName);
+      onSaved();
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <section
+      className="rounded-xl border border-[var(--blue)]/30 p-3"
+      style={{ background: "linear-gradient(135deg, #3b82f60d, #6366f10d)" }}
+    >
+      <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--blue)" }}>
+        <Link2 className="size-3.5" strokeWidth={2} /> Streams &amp; links
+      </h3>
+      <div className="space-y-2">
+        <div className="space-y-1">
+          <span className="text-[11px] text-[var(--text-tertiary)]">Stream IDs (comma-separated)</span>
+          <Input className="h-8 bg-[var(--surface)]" value={streams} onChange={(e) => setStreams(e.target.value)} placeholder="43213, 43245" />
+        </div>
+        <div className="space-y-1">
+          <span className="text-[11px] text-[var(--text-tertiary)]">Linkrunner URL</span>
+          <Input className="h-8 bg-[var(--surface)]" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://linkrunner.io/…" />
+        </div>
+        <div className="flex items-center justify-between">
+          {sale.linkrunnerUrl
+            ? <a href={sale.linkrunnerUrl} target="_blank" rel="noreferrer" className="truncate text-xs text-[var(--blue)] hover:underline">Open current link ↗</a>
+            : <span />}
+          <Button size="sm" variant="secondary" disabled={busy} onClick={save}>Save links</Button>
+        </div>
+      </div>
+    </section>
   );
 }
 

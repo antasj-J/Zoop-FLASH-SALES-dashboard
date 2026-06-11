@@ -28,7 +28,7 @@ import { useSales, useUsers } from "@/hooks/queries";
 import { useSalesUI } from "@/components/sales-ui-provider";
 import { cancelSale, patchSale } from "@/server/actions";
 import { fsLabel } from "@/lib/domain";
-import { formatDateIST, formatTimeIST } from "@/lib/time";
+import { formatDateIST, formatTimeIST, istDateKey } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
 import type { SaleDTO, UserDTO } from "@/lib/types";
 
@@ -51,6 +51,7 @@ export function TrackerView({
   const [selected, setSelected] = useState<Record<string, boolean>>({});
 
   const operators = users.filter((u) => u.active);
+  const todayKey = istDateKey(new Date());
 
   const rows = useMemo(() => {
     const now = Date.now();
@@ -269,26 +270,35 @@ export function TrackerView({
             ))}
           </thead>
           <tbody>
-            {table.getRowModel().rows.map((row) => (
-              <tr
-                key={row.id}
-                onClick={() => openSale(row.original.id)}
-                className="cursor-pointer hover:bg-[var(--surface-2)]"
-              >
-                {row.getVisibleCells().map((cell, i) => (
-                  <td
-                    key={cell.id}
-                    className={cn(
-                      "h-10 border-b border-[var(--border)] px-3 text-[var(--text-primary)]",
-                      i === 1 && "sticky left-0 z-[1] bg-[var(--surface)]",
-                      ["ordersCount", "netGmvInr"].includes(cell.column.id) && "text-right",
-                    )}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {table.getRowModel().rows.map((row) => {
+              const tone = rowTone(row.original, todayKey);
+              return (
+                <tr
+                  key={row.id}
+                  onClick={() => openSale(row.original.id)}
+                  className="group cursor-pointer"
+                  style={{ backgroundColor: tone.trBg }}
+                >
+                  {row.getVisibleCells().map((cell, i) => (
+                    <td
+                      key={cell.id}
+                      className={cn(
+                        "h-10 border-b border-[var(--border)] px-3 text-[var(--text-primary)] group-hover:brightness-95",
+                        i === 0 && "border-l-[3px]",
+                        i === 1 && "sticky left-0 z-[1]",
+                        ["ordersCount", "netGmvInr"].includes(cell.column.id) && "text-right",
+                      )}
+                      style={{
+                        ...(i === 0 ? { borderLeftColor: tone.accent } : {}),
+                        ...(i === 1 ? { background: tone.stickyBg } : {}),
+                      }}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {rows.length === 0 && (
@@ -299,4 +309,25 @@ export function TrackerView({
       </div>
     </>
   );
+}
+
+/**
+ * Row tint by timeline + outcome:
+ *  past + done    → green
+ *  past + not-done/cancelled → red (it didn't happen)
+ *  today          → yellow highlight
+ *  future         → neutral
+ */
+function rowTone(sale: SaleDTO, todayKey: string) {
+  const dayKey = istDateKey(sale.startsAt);
+  const done = sale.stage === "sale_done" || sale.stage === "payout_done";
+  if (dayKey < todayKey) {
+    return done
+      ? { trBg: "rgba(34,197,94,0.08)", stickyBg: "#f0fdf4", accent: "#22c55e" }
+      : { trBg: "rgba(239,68,68,0.07)", stickyBg: "#fef2f2", accent: "#ef4444" };
+  }
+  if (dayKey === todayKey) {
+    return { trBg: "rgba(255,214,10,0.13)", stickyBg: "#fffbeb", accent: "var(--zoop-yellow)" };
+  }
+  return { trBg: "transparent", stickyBg: "var(--surface)", accent: "transparent" };
 }

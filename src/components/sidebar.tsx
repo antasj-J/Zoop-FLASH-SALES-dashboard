@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { Calendar, LayoutList, Trophy, KanbanSquare, BarChart3 } from "lucide-react";
-import { ZoopLogo } from "@/components/zoop-logo";
 import { Avatar } from "@/components/ui/misc";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCurrentUser } from "@/components/user-context";
 import { OPERATORS, type Operator } from "@/lib/domain";
 import { cn } from "@/lib/utils";
@@ -17,61 +19,81 @@ const NAV = [
   { href: "/pipeline",    label: "Pipeline",    icon: KanbanSquare, color: "#8b5cf6" },
 ] as const;
 
+/** Compact 60px icon rail (TradingView-style) so the calendar gets the room. */
 export function Sidebar() {
   const pathname = usePathname();
   const { currentUser, setCurrentUser } = useCurrentUser();
+  const [open, setOpen] = useState(false);
 
   return (
-    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--surface-2)]">
-      <div className="flex h-14 items-center px-5">
-        <ZoopLogo height={24} />
-      </div>
+    <aside className="flex h-full w-[60px] shrink-0 flex-col items-center border-r border-[var(--border)] bg-[var(--surface-2)] py-3">
+      {/* Logo mark — the play triangle */}
+      <Link href="/" className="mb-4 flex size-9 items-center justify-center rounded-lg bg-[var(--zoop-yellow)]">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-label="Zoop">
+          <path d="M4 3 L13 8 L4 13 Z" fill="var(--zoop-black)" />
+        </svg>
+      </Link>
 
-      <nav className="flex-1 space-y-0.5 px-3 py-2">
+      <nav className="flex flex-1 flex-col items-center gap-1.5">
         {NAV.map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-all duration-150",
-                active
-                  ? "bg-[var(--surface)] text-[var(--text-primary)] shadow-sm"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]",
-              )}
-            >
-              <Icon className="size-4" strokeWidth={1.75} style={{ color: item.color }} />
-              {item.label}
-            </Link>
+            <Tooltip key={item.href}>
+              <TooltipTrigger asChild>
+                <Link
+                  href={item.href}
+                  className={cn(
+                    "flex size-10 items-center justify-center rounded-lg transition-all duration-150",
+                    active
+                      ? "bg-[var(--surface)] shadow-sm"
+                      : "hover:bg-[var(--surface)]",
+                  )}
+                >
+                  <Icon
+                    className="size-5"
+                    strokeWidth={1.75}
+                    style={{ color: active ? item.color : "var(--text-tertiary)" }}
+                  />
+                </Link>
+              </TooltipTrigger>
+              <TooltipContent side="right">{item.label}</TooltipContent>
+            </Tooltip>
           );
         })}
       </nav>
 
-      {/* User selector — no auth needed, just pick who you are */}
-      <div className="border-t border-[var(--border)] p-3">
-        <p className="mb-1.5 px-2 text-[10px] font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
-          I&apos;m
-        </p>
-        <div className="grid grid-cols-2 gap-1">
+      {/* User selector */}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            className="rounded-full ring-2 ring-[var(--zoop-yellow)] ring-offset-2 ring-offset-[var(--surface-2)]"
+            aria-label={`Acting as ${currentUser}`}
+          >
+            <Avatar name={currentUser} size={32} />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent side="right" align="end" className="w-44 p-1">
+          <p className="px-2 py-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-tertiary)]">
+            I&apos;m
+          </p>
           {OPERATORS.map((name) => (
             <button
               key={name}
-              onClick={() => setCurrentUser(name as Operator)}
+              onClick={() => { setCurrentUser(name as Operator); setOpen(false); }}
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-all duration-100",
+                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
                 currentUser === name
                   ? "bg-[var(--zoop-yellow)] text-[var(--zoop-black)]"
-                  : "text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]",
+                  : "text-[var(--text-secondary)] hover:bg-[var(--surface-2)]",
               )}
             >
-              <Avatar name={name} size={18} />
+              <Avatar name={name} size={20} />
               {name}
             </button>
           ))}
-        </div>
-      </div>
+        </PopoverContent>
+      </Popover>
     </aside>
   );
 }

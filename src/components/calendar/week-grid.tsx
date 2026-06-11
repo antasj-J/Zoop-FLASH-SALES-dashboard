@@ -26,10 +26,9 @@ interface DragState {
 }
 
 /**
- * Google-Calendar-style cascade: overlapping sales stay near-full-width and
- * stack with a small horizontal offset + transparency, instead of squeezing
- * into thin side-by-side columns. Each event keeps its `order` within its
- * overlap cluster; later ones sit on top and shift right slightly.
+ * Side-by-side columns within each overlap cluster, so every card stays fully
+ * visible (no hidden cards behind a cascade). Each event gets a lane index and
+ * the cluster's total lane count; width = column / laneCount.
  */
 function layout(sales: SaleDTO[]) {
   const sorted = [...sales].sort(
@@ -37,10 +36,10 @@ function layout(sales: SaleDTO[]) {
   );
   const items = sorted.map((s) => {
     const start = minutesIntoDayIST(s.startsAt);
-    return { sale: s, start, end: start + s.durationMin, order: 0, clusterSize: 1 };
+    return { sale: s, start, end: start + s.durationMin, lane: 0, lanes: 1 };
   });
 
-  // Group into clusters of transitively-overlapping events.
+  // Walk clusters of transitively-overlapping events; assign each a free lane.
   let i = 0;
   while (i < items.length) {
     let j = i + 1;
@@ -50,16 +49,19 @@ function layout(sales: SaleDTO[]) {
       j++;
     }
     const cluster = items.slice(i, j);
-    cluster.forEach((it, idx) => {
-      it.order = idx;
-      it.clusterSize = cluster.length;
+    const laneEnds: number[] = [];
+    cluster.forEach((it) => {
+      let lane = laneEnds.findIndex((e) => e <= it.start);
+      if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.end); }
+      else laneEnds[lane] = it.end;
+      it.lane = lane;
     });
+    const laneCount = Math.max(1, laneEnds.length);
+    cluster.forEach((it) => (it.lanes = laneCount));
     i = j;
   }
   return { placed: items };
 }
-
-const CASCADE_OFFSET = 18; // px each overlapping event shifts right
 
 export function WeekGrid({
   days,
@@ -225,7 +227,7 @@ export function WeekGrid({
                     </div>
                   )}
 
-                  {placed.map(({ sale, start, order, clusterSize }) => {
+                  {placed.map(({ sale, start, lane, lanes }) => {
                     const isDragged = drag?.id === sale.id;
                     const startMin = isDragged ? drag!.startMin : start;
                     const durationMin = isDragged ? drag!.durationMin : sale.durationMin;
@@ -233,21 +235,19 @@ export function WeekGrid({
                     if (isDragged && renderDayIndex !== dayIndex) return null; // moved to other column
                     const top = minutesToY(startMin);
                     const height = (durationMin / 60) * HOUR_PX;
-                    // Cascade: shift right by order, keep near-full width, stack on top.
-                    const leftPx = 2 + order * CASCADE_OFFSET;
-                    const overlapping = clusterSize > 1;
+                    // Side-by-side: each lane gets an equal slice, tiny gutter.
+                    const widthPct = 100 / lanes;
                     return (
                       <EventBlock
                         key={sale.id}
                         sale={sale}
                         dragging={isDragged}
-                        translucent={overlapping && !isDragged}
                         style={{
                           top,
                           height: Math.max(28, height - 2),
-                          left: leftPx,
-                          right: 2,
-                          zIndex: isDragged ? 40 : 10 + order,
+                          left: `calc(${lane * widthPct}% + 1px)`,
+                          width: `calc(${widthPct}% - 2px)`,
+                          zIndex: isDragged ? 40 : 10,
                         }}
                         onClick={() => !drag && onOpenSale(sale.id)}
                         onPointerDownMove={(e) => {

@@ -2,8 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { useSales } from "@/hooks/queries";
+import { useSalesUI } from "@/components/sales-ui-provider";
 import { updateMetric } from "@/server/actions";
 import { fsLabel, STAGE_META } from "@/lib/domain";
 import { formatDateIST } from "@/lib/time";
@@ -14,6 +17,7 @@ import { METRIC_FIELDS, type SaleDTO, type SaleMetrics } from "@/lib/types";
 export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
   const qc = useQueryClient();
   const { data: sales = [] } = useSales(initialSales);
+  const { openCreate } = useSalesUI();
 
   // Only show sales that have happened (sale_done / payout_done) by default, newest first.
   const rows = useMemo(
@@ -48,9 +52,14 @@ export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
       <PageHeader
         title="Performance"
         actions={
-          <span className="text-xs text-[var(--text-tertiary)]">
-            {rows.length} completed lives · click any cell to edit
-          </span>
+          <>
+            <span className="hidden text-xs text-[var(--text-tertiary)] sm:inline">
+              {rows.length} lives · click any cell to edit
+            </span>
+            <Button variant="primary" onClick={() => openCreate()}>
+              <Plus className="size-4" strokeWidth={1.75} /> New entry
+            </Button>
+          </>
         }
       />
       <div className="min-h-0 flex-1 overflow-auto">
@@ -169,12 +178,14 @@ function EditCell({ value, money, onSave }: {
 
   if (editing) {
     return (
-      <td className="h-9 border-b border-[var(--border)] p-0">
+      <td className="h-9 border-b border-r border-[var(--border)] p-0">
         <input
           autoFocus
-          type="number"
+          type="text"
+          inputMode="numeric"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.target.select()}
           onBlur={() => { onSave(draft); setEditing(false); }}
           onKeyDown={(e) => {
             if (e.key === "Enter") { onSave(draft); setEditing(false); }
@@ -187,8 +198,10 @@ function EditCell({ value, money, onSave }: {
   }
   return (
     <td
+      tabIndex={0}
       onClick={() => { setDraft(value?.toString() ?? ""); setEditing(true); }}
-      className="h-9 cursor-cell border-b border-[var(--border)] px-3 text-right text-xs tnum text-[var(--text-primary)] hover:bg-[#fffbeb]"
+      onFocus={() => { setDraft(value?.toString() ?? ""); setEditing(true); }}
+      className="h-9 cursor-cell select-text border-b border-r border-[var(--border)] px-3 text-right text-xs tnum text-[var(--text-primary)] hover:bg-[#fffbeb] focus:outline-2 focus:outline-[var(--zoop-yellow)]"
     >
       {value == null ? <span className="text-[var(--text-tertiary)]">—</span> : money ? inr(value) : value.toLocaleString("en-IN")}
     </td>

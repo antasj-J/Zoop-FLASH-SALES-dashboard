@@ -20,7 +20,7 @@ import { MonthGrid } from "./month-grid";
 import { FilterBar } from "./filter-bar";
 import { RightRail } from "./right-rail";
 import { useCalendarParams } from "./use-calendar-params";
-import { useSales, useUsers } from "@/hooks/queries";
+import { useSales, useUsers, useSellers } from "@/hooks/queries";
 import { useSalesUI } from "@/components/sales-ui-provider";
 import { moveSale } from "@/server/actions";
 import { endsAt } from "@/lib/time";
@@ -37,6 +37,7 @@ export function CalendarView({
   const { params, setParams } = useCalendarParams();
   const { data: sales = [] } = useSales(initialSales);
   const { data: users = [] } = useUsers(initialUsers);
+  const { data: sellers = [] } = useSellers();
   const { openCreate, openCreateAt, openSale, currentUserId } = useSalesUI();
   const [railOpen, setRailOpen] = useState(true);
 
@@ -127,7 +128,7 @@ export function CalendarView({
             </Tabs>
           </div>
         }
-        center={<FilterBar params={params} setParams={setParams} users={users} />}
+        center={<FilterBar params={params} setParams={setParams} users={users} sellers={sellers} />}
         actions={
           <>
             <Button
