@@ -7,6 +7,7 @@ import { SaleModal, type SalePrefill } from "@/components/sale-modal";
 import { SaleDrawer } from "@/components/sale-drawer";
 import { createSeller, getUserIdByName } from "@/server/actions";
 import { useCurrentUser } from "@/components/user-context";
+import { popPikachu } from "@/components/pikachu";
 import { istDateKey, istTimeValue } from "@/lib/time";
 import type { SaleDTO } from "@/lib/types";
 
@@ -123,7 +124,7 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
         currentUserId={currentUserId ?? ""}
         currentUserName={currentUser}
         onCreateSeller={handleCreateSeller}
-        onSaved={() => qc.invalidateQueries()}
+        onSaved={() => { popPikachu(); qc.invalidateQueries(); }}
         onDuplicate={(base) => openCreate(base)}
       />
       <SaleDrawer

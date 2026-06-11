@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/misc";
 import { useSales } from "@/hooks/queries";
 import { useSalesUI } from "@/components/sales-ui-provider";
+import { popPikachu } from "@/components/pikachu";
 import { updateMetric } from "@/server/actions";
 import { fsLabel, STAGE_META } from "@/lib/domain";
 import { formatDateIST } from "@/lib/time";
@@ -89,6 +90,7 @@ export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
     const value = raw.trim() === "" ? null : Math.round(Number(raw.replace(/[₹,]/g, "")));
     if (value !== null && Number.isNaN(value)) return;
     await updateMetric(id, column, value);
+    popPikachu();
     qc.invalidateQueries({ queryKey: ["sales"] });
   }
 

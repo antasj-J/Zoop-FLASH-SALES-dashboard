@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Sparkles, Download, Loader2, RefreshCw } from "lucide-react";
+import { Sparkles, Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { saveSaleBanners } from "@/server/actions";
-import {
-  generatePosters, dayLabelFromISO, POSTER_THEMES, POSTER_CATEGORIES, SUBCATS, type PosterStep,
-} from "@/lib/poster";
+import { dayLabelFromISO, POSTER_THEMES, POSTER_CATEGORIES, SUBCATS, type PosterStep } from "@/lib/poster";
+import { usePosterJobs } from "@/components/poster-jobs";
+import { PikachuSpinner } from "@/components/pikachu";
 import { istDateKey, istTimeValue } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import type { SaleDTO } from "@/lib/types";
@@ -29,12 +28,14 @@ const STEP_LABEL: Record<PosterStep, string> = {
 };
 
 export function PosterSection({ sale }: { sale: SaleDTO }) {
+  const { jobs, start } = usePosterJobs();
+  const job = jobs[sale.id];
+
   const [app, setApp] = useState<string | null>(null);
   const [wa, setWa] = useState<string | null>(null);
   const [seller, setSeller] = useState<SellerPoster | null>(null);
   const [logo, setLogo] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [gen, setGen] = useState<PosterStep | null>(null);
   const [err, setErr] = useState<string | null>(null);
   // Per-live poster choices (theme / category / sub-categories)
   const [theme, setTheme] = useState<string>("ZOOP Theme");
@@ -43,6 +44,12 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   function toggleSub(v: string) {
     setSubcats((cur) => (cur.includes(v) ? cur.filter((x) => x !== v) : cur.length >= 3 ? cur : [...cur, v]));
   }
+
+  // A background job that's running / just finished takes precedence over the
+  // last-fetched banners (so reopening the drawer shows live progress + result).
+  const generating = !!job && job.step !== "done" && !job.error;
+  const appShown = job?.result?.app ?? app;
+  const waShown = job?.result?.wa ?? wa;
 
   // Load cached banners + seller config + logo on open.
   useEffect(() => {
@@ -58,16 +65,13 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
       setWa(b.wa ?? null);
       setSeller(s);
       setLogo(set.value ?? null);
-      // seed from any saved seller defaults, else leave ZOOP / empty
-      if (s?.theme) setTheme(s.theme);
-      if (s?.category) setCategory(s.category);
       if (s?.subcats?.length) setSubcats(s.subcats);
       setLoading(false);
     });
     return () => { live = false; };
   }, [sale.id, sale.sellerId]);
 
-  const run = useCallback(async () => {
+  const run = useCallback(() => {
     if (sale.customerDiscountPct == null) {
       setErr("Set a customer discount % (Commercials) before generating posters.");
       return;
@@ -76,29 +80,18 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
     const today = istDateKey(new Date());
     const tomorrow = istDateKey(new Date(Date.now() + 864e5));
     const dateKey = istDateKey(sale.startsAt);
-    try {
-      const res = await generatePosters(
-        {
-          seller: sale.sellerName,
-          day: dayLabelFromISO(sale.startsAt, today, tomorrow, dateKey),
-          time: istTimeValue(sale.startsAt),
-          discount: String(sale.customerDiscountPct),
-          theme,
-          subcats,
-          photoB64: seller?.photoB64 ?? null,
-          logoB64: logo, // raw base64 (no prefix); enables the WA banner
-        },
-        (step) => setGen(step),
-      );
-      setApp(res.appDataUrl);
-      setWa(res.waDataUrl);
-      await saveSaleBanners(sale.id, res.appDataUrl, res.waDataUrl);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Generation failed");
-    } finally {
-      setGen(null);
-    }
-  }, [sale, seller, logo, theme, category, subcats]);
+    // Hand off to the global provider — keeps running even if the drawer closes.
+    start(sale.id, {
+      seller: sale.sellerName,
+      day: dayLabelFromISO(sale.startsAt, today, tomorrow, dateKey),
+      time: istTimeValue(sale.startsAt),
+      discount: String(sale.customerDiscountPct),
+      theme,
+      subcats,
+      photoB64: seller?.photoB64 ?? null,
+      logoB64: logo,
+    });
+  }, [sale, seller, logo, theme, subcats, start]);
 
   function download(dataUrl: string, ext: string) {
     const a = document.createElement("a");
@@ -118,26 +111,28 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
       </h3>
 
       {loading ? (
-        <div className="flex h-16 items-center justify-center text-xs text-[var(--text-tertiary)]">
-          <Loader2 className="mr-2 size-4 animate-spin" /> Loading…
+        <div className="flex h-16 items-center justify-center gap-2 text-xs text-[var(--text-tertiary)]">
+          <PikachuSpinner size={20} /> Loading…
         </div>
-      ) : gen ? (
-        // Generating state
+      ) : generating ? (
+        // Generating state — runs in the background; safe to close the drawer
         <div className="flex flex-col items-center gap-2 py-6 text-center">
-          <Loader2 className="size-6 animate-spin" style={{ color: "var(--blue)" }} />
+          <PikachuSpinner size={40} />
           <div className="text-sm font-medium text-[var(--text-primary)]">Generating…</div>
-          <div className="text-xs text-[var(--text-secondary)]">{STEP_LABEL[gen]}</div>
-          <div className="text-[11px] text-[var(--text-tertiary)]">This takes ~2 minutes — hang tight.</div>
+          <div className="text-xs text-[var(--text-secondary)]">{job?.step ? STEP_LABEL[job.step] : ""}</div>
+          <div className="text-[11px] text-[var(--text-tertiary)]">
+            Runs in the background (~2 min) — you can close this and come back.
+          </div>
         </div>
-      ) : app ? (
+      ) : appShown ? (
         // Result
         <div className="space-y-3">
-          <Banner label="App banner · 16:9" src={app} onDownload={() => download(app, "webp")} />
-          {wa ? (
-            <Banner label="WhatsApp · 3:4" src={wa} onDownload={() => download(wa, "jpg")} narrow />
+          <Banner label="App banner · 16:9" src={appShown} onDownload={() => download(appShown, "webp")} />
+          {waShown ? (
+            <Banner label="WhatsApp · 3:4" src={waShown} onDownload={() => download(waShown, "jpg")} narrow />
           ) : (
             <p className="text-[11px] text-[var(--text-tertiary)]">
-              WhatsApp banner needs the Zoop logo — upload it once in Admin.
+              WhatsApp banner needs the Zoop logo — upload it once in Settings.
             </p>
           )}
           <button onClick={run} className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
@@ -162,7 +157,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
         </div>
       )}
 
-      {err && <p className="mt-2 text-xs text-[var(--danger)]">{err}</p>}
+      {(err || job?.error) && <p className="mt-2 text-xs text-[var(--danger)]">{err || job?.error}</p>}
     </section>
   );
 }

@@ -14,6 +14,7 @@ import { useSellers, useUsers } from "@/hooks/queries";
 import { updateSeller, createSeller, deleteSeller, updateSellerPoster } from "@/server/actions";
 import { SELLER_STAGES, SELLER_STAGE_META } from "@/lib/domain";
 import { downscalePhoto } from "@/lib/poster";
+import { popPikachu } from "@/components/pikachu";
 import { formatDateIST } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
 import type { SellerDTO } from "@/lib/types";
@@ -38,6 +39,7 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
       ),
     );
     await updateSeller(sellerId, { ownerUserId });
+    popPikachu();
     qc.invalidateQueries();
   }
   const [sort, setSort] = useState<SortKey>("totalGmv");
@@ -270,6 +272,7 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       else if (s) await updateSeller(s.id, payload);
       // Only the seller photo lives at seller level (theme/category vary per live).
       if (id && form.newPhotoB64) await updateSellerPoster(id, { photoB64: form.newPhotoB64 });
+      popPikachu();
       onSaved();
       onClose();
     } catch (e) {

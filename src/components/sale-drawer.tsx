@@ -14,6 +14,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { PosterSection } from "@/components/poster-section";
+import { popPikachu } from "@/components/pikachu";
 import { useSaleActivity } from "@/hooks/queries";
 import { patchSale, cancelSale } from "@/server/actions";
 import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
@@ -50,7 +51,7 @@ export function SaleDrawer({
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
-    try { await fn(); await qc.invalidateQueries(); }
+    try { await fn(); popPikachu(); await qc.invalidateQueries(); }
     finally { setBusy(false); }
   }
 
@@ -164,7 +165,7 @@ export function SaleDrawer({
           {/* Outcome — shown first for past sales since it's what matters */}
           {isPast && (
             <Section title="Outcome">
-              <OutcomeEditor sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
+              <OutcomeEditor sale={sale} onSaved={() => { popPikachu(); qc.invalidateQueries(); }} currentUserName={currentUserName} />
             </Section>
           )}
 
@@ -175,7 +176,7 @@ export function SaleDrawer({
             open={showCommercials}
             onToggle={() => setShowCommercials((v) => !v)}
           >
-            <CommercialsEditor sale={sale} onSaved={() => qc.invalidateQueries()} />
+            <CommercialsEditor sale={sale} onSaved={() => { popPikachu(); qc.invalidateQueries(); }} />
           </Collapsible>
 
           {/* Prep — collapsed */}
@@ -203,7 +204,7 @@ export function SaleDrawer({
           </Collapsible>
 
           {/* Streams & links — colorful, always-visible, editable */}
-          <StreamLinks sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
+          <StreamLinks sale={sale} onSaved={() => { popPikachu(); qc.invalidateQueries(); }} currentUserName={currentUserName} />
 
           {/* Live Loot posters — auto-generated for comms */}
           <PosterSection sale={sale} />

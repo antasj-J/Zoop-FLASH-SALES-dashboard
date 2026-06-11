@@ -1,10 +1,12 @@
 import { Skeleton } from "@/components/ui/misc";
+import { PikachuSpinner } from "@/components/pikachu";
 
 export default function Loading() {
   return (
     <>
-      <div className="flex h-14 shrink-0 items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-6">
-        <Skeleton className="h-7 w-48" />
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6">
+        <PikachuSpinner size={22} />
+        <Skeleton className="h-7 w-40" />
         <div className="flex-1" />
         <Skeleton className="h-9 w-44" />
       </div>
