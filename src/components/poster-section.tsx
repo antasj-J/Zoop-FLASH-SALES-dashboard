@@ -37,7 +37,8 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   const [logo, setLogo] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
-  // Per-live poster choices (theme / category / sub-categories)
+  // Per-live poster choices (discount / theme / category / sub-categories)
+  const [discount, setDiscount] = useState<string>(sale.customerDiscountPct != null ? String(sale.customerDiscountPct) : "20");
   const [theme, setTheme] = useState<string>("ZOOP Theme");
   const [category, setCategory] = useState<string>("");
   const [subcats, setSubcats] = useState<string[]>([]);
@@ -72,10 +73,6 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   }, [sale.id, sale.sellerId]);
 
   const run = useCallback(() => {
-    if (sale.customerDiscountPct == null) {
-      setErr("Set a customer discount % (Commercials) before generating posters.");
-      return;
-    }
     setErr(null);
     const today = istDateKey(new Date());
     const tomorrow = istDateKey(new Date(Date.now() + 864e5));
@@ -85,13 +82,13 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
       seller: sale.sellerName,
       day: dayLabelFromISO(sale.startsAt, today, tomorrow, dateKey),
       time: istTimeValue(sale.startsAt),
-      discount: String(sale.customerDiscountPct),
+      discount: discount || "20",
       theme,
       subcats,
       photoB64: seller?.photoB64 ?? null,
       logoB64: logo,
     });
-  }, [sale, seller, logo, theme, subcats, start]);
+  }, [sale, seller, logo, discount, theme, subcats, start]);
 
   function download(dataUrl: string, ext: string) {
     const a = document.createElement("a");
@@ -147,6 +144,7 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
             discount, day &amp; time{seller?.photoB64 ? " using the seller's photo" : " (no seller photo set — add one on the Sellers page)"}.
           </p>
           <PosterControls
+            discount={discount} setDiscount={setDiscount}
             theme={theme} setTheme={setTheme}
             category={category} setCategory={(c) => { setCategory(c); setSubcats([]); }}
             subcats={subcats} toggleSub={toggleSub}
@@ -162,13 +160,36 @@ export function PosterSection({ sale }: { sale: SaleDTO }) {
   );
 }
 
-function PosterControls({ theme, setTheme, category, setCategory, subcats, toggleSub }: {
+const DISCOUNTS = ["10", "20", "30", "40", "50", "60", "70", "80"];
+
+function PosterControls({ discount, setDiscount, theme, setTheme, category, setCategory, subcats, toggleSub }: {
+  discount: string; setDiscount: (v: string) => void;
   theme: string; setTheme: (v: string) => void;
   category: string; setCategory: (v: string) => void;
   subcats: string[]; toggleSub: (v: string) => void;
 }) {
   return (
     <div className="space-y-2">
+      <div className="space-y-1">
+        <Label className="text-[11px]">Discount % on poster</Label>
+        <div className="flex flex-wrap gap-1.5">
+          {DISCOUNTS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDiscount(d)}
+              className={cn(
+                "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors",
+                discount === d
+                  ? "border-[var(--blue)] bg-[var(--blue)] text-white"
+                  : "border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--blue)]",
+              )}
+            >
+              {d}%
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="space-y-1">
           <Label className="text-[11px]">Theme</Label>
