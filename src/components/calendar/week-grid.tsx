@@ -2,15 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
-import {
-  START_HOUR,
-  END_HOUR,
-  HOUR_PX,
-  GRID_HEIGHT,
-  DAY_HEADER_PX,
-  minutesToY,
-  yToMinutes,
-} from "./constants";
+import { START_HOUR, END_HOUR, TOTAL_HOURS, SNAP_MIN, DAY_HEADER_PX } from "./constants";
 import { EventBlock } from "./event-block";
 import { istDateKey, istToUtc, minutesIntoDayIST } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -79,8 +71,26 @@ export function WeekGrid({
   onMove: (id: string, startsAtISO: string, durationMin: number) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [nowMin, setNowMin] = useState(() => minutesIntoDayIST(new Date()));
+
+  // Fit the whole day (10 AM–midnight) into the available height so there's no
+  // long scroll. Falls back to a min row height + scroll on very short screens.
+  const [hourPx, setHourPx] = useState(56);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const apply = () => setHourPx(Math.max(40, el.clientHeight / TOTAL_HOURS));
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const gridHeight = TOTAL_HOURS * hourPx;
+  const minToY = (m: number) => ((m - START_HOUR * 60) / 60) * hourPx;
+  const yToMin = (y: number) =>
+    Math.round(((y / hourPx) * 60 + START_HOUR * 60) / SNAP_MIN) * SNAP_MIN;
 
   useEffect(() => {
     const t = setInterval(() => setNowMin(minutesIntoDayIST(new Date())), 60_000);
@@ -111,11 +121,11 @@ export function WeekGrid({
     if (!drag) return;
     const { dayIndex, yInBody } = geom(e);
     if (drag.mode === "move") {
-      const topMin = yToMinutes(yInBody) - drag.grabOffsetMin;
+      const topMin = yToMin(yInBody) - drag.grabOffsetMin;
       const clamped = Math.max(START_HOUR * 60, Math.min(topMin, END_HOUR * 60 - drag.durationMin));
       setDrag({ ...drag, dayIndex, startMin: clamped });
     } else {
-      const bottomMin = yToMinutes(yInBody);
+      const bottomMin = yToMin(yInBody);
       const dur = Math.max(30, bottomMin - drag.startMin);
       setDrag({ ...drag, durationMin: dur });
     }
@@ -162,9 +172,9 @@ export function WeekGrid({
         })}
       </div>
 
-      {/* Scrollable grid body */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="relative flex pl-12" style={{ height: GRID_HEIGHT }}>
+      {/* Grid body — auto-fits the day into view (no long scroll) */}
+      <div ref={wrapRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative flex pl-12" style={{ height: gridHeight }}>
           {/* hour labels */}
           <div className="absolute left-0 top-0 w-12">
             {Array.from({ length: END_HOUR - START_HOUR + 1 }, (_, i) => {
@@ -173,7 +183,7 @@ export function WeekGrid({
                 <div
                   key={h}
                   className="relative"
-                  style={{ height: i === END_HOUR - START_HOUR ? 0 : HOUR_PX }}
+                  style={{ height: i === END_HOUR - START_HOUR ? 0 : hourPx }}
                 >
                   <span className="absolute -top-2 right-2 text-xs tabular-nums text-[var(--text-tertiary)]">
                     {format(new Date(2000, 0, 1, h), "h a")}
@@ -196,7 +206,7 @@ export function WeekGrid({
               <div
                 key={i}
                 className="pointer-events-none absolute inset-x-0 border-t border-[var(--border)]"
-                style={{ top: (i + 1) * HOUR_PX }}
+                style={{ top: (i + 1) * hourPx }}
               />
             ))}
 
@@ -211,7 +221,7 @@ export function WeekGrid({
                   className="relative flex-1 border-l border-[var(--border)]"
                   onDoubleClick={(e) => {
                     const rect = bodyRef.current!.getBoundingClientRect();
-                    const min = yToMinutes(e.clientY - rect.top);
+                    const min = yToMin(e.clientY - rect.top);
                     const hh = String(Math.floor(min / 60)).padStart(2, "0");
                     const mm = String(min % 60).padStart(2, "0");
                     onCreateAt(key, `${hh}:${mm}`);
@@ -221,7 +231,7 @@ export function WeekGrid({
                   {isToday && nowMin >= START_HOUR * 60 && nowMin <= END_HOUR * 60 && (
                     <div
                       className="pointer-events-none absolute inset-x-0 z-20 border-t border-[var(--danger)]"
-                      style={{ top: minutesToY(nowMin) }}
+                      style={{ top: minToY(nowMin) }}
                     >
                       <span className="absolute -left-1 -top-[3px] size-1.5 rounded-full bg-[var(--danger)]" />
                     </div>
@@ -233,8 +243,8 @@ export function WeekGrid({
                     const durationMin = isDragged ? drag!.durationMin : sale.durationMin;
                     const renderDayIndex = isDragged ? drag!.dayIndex : dayIndex;
                     if (isDragged && renderDayIndex !== dayIndex) return null; // moved to other column
-                    const top = minutesToY(startMin);
-                    const height = (durationMin / 60) * HOUR_PX;
+                    const top = minToY(startMin);
+                    const height = (durationMin / 60) * hourPx;
                     // Side-by-side: each lane gets an equal slice, tiny gutter.
                     const widthPct = 100 / lanes;
                     return (
@@ -254,7 +264,7 @@ export function WeekGrid({
                           if (sale.stage === "cancelled") return;
                           (e.target as Element).setPointerCapture?.(e.pointerId);
                           const rect = bodyRef.current!.getBoundingClientRect();
-                          const pointerMin = yToMinutes(e.clientY - rect.top);
+                          const pointerMin = yToMin(e.clientY - rect.top);
                           setDrag({
                             id: sale.id,
                             mode: "move",
@@ -292,8 +302,8 @@ export function WeekGrid({
                           sale={sale}
                           dragging
                           style={{
-                            top: minutesToY(drag.startMin),
-                            height: Math.max(28, (drag.durationMin / 60) * HOUR_PX - 2),
+                            top: minToY(drag.startMin),
+                            height: Math.max(28, (drag.durationMin / 60) * hourPx - 2),
                             left: "2px",
                             right: "2px",
                           }}
