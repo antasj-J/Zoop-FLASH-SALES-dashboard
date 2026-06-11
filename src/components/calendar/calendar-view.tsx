@@ -54,12 +54,9 @@ export function CalendarView({
       if (params.mine && s.pocUserId !== currentUserId) return false;
       if (params.poc.length && !params.poc.includes(s.pocUserId)) return false;
       if (params.seller && s.sellerId !== params.seller) return false;
-      if (params.stage.length) {
-        if (!params.stage.includes(s.stage)) return false;
-      } else {
-        // default: hide cancelled + payout_done (spec §6)
-        if (s.stage === "cancelled" || s.stage === "payout_done") return false;
-      }
+      // Show every stage by default (past done/cancelled lives stay visible);
+      // only narrow when the user picks specific stages.
+      if (params.stage.length && !params.stage.includes(s.stage)) return false;
       return true;
     });
   }, [sales, params, currentUserId]);

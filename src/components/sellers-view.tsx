@@ -1,11 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Search, ArrowUpDown } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { Avatar } from "@/components/ui/misc";
-import { useSellers } from "@/hooks/queries";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useSellers, useUsers } from "@/hooks/queries";
+import { updateSeller } from "@/server/actions";
 import { SELLER_STAGE_META } from "@/lib/domain";
 import { formatDateIST } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
@@ -15,8 +18,23 @@ type SortKey = "name" | "livesDone" | "totalGmv" | "avgGmvPerLive" | "totalOrder
 
 // Store-level view: every seller that exists in the calendar, with their totals.
 export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] }) {
+  const qc = useQueryClient();
   const { data: sellers = [] } = useSellers(initialSellers);
+  const { data: users = [] } = useUsers();
   const [q, setQ] = useState("");
+
+  async function setOwner(sellerId: string, ownerUserId: string) {
+    // Owner = POC for all of this seller's lives; future bookings auto-use it.
+    qc.setQueryData<SellerDTO[]>(["sellers"], (old) =>
+      (old ?? []).map((s) =>
+        s.id === sellerId
+          ? { ...s, ownerUserId, ownerName: users.find((u) => u.id === ownerUserId)?.name ?? s.ownerName }
+          : s,
+      ),
+    );
+    await updateSeller(sellerId, { ownerUserId });
+    qc.invalidateQueries();
+  }
   const [sort, setSort] = useState<SortKey>("totalGmv");
   const [desc, setDesc] = useState(true);
 
@@ -89,11 +107,20 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
                       </span>
                     </td>
                     <td className="px-4 py-2.5">
-                      {s.ownerName ? (
-                        <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
-                          <Avatar name={s.ownerName} size={20} /> {s.ownerName}
-                        </span>
-                      ) : <span className="text-[var(--text-tertiary)]">—</span>}
+                      <Select value={s.ownerUserId ?? ""} onValueChange={(v) => setOwner(s.id, v)}>
+                        <SelectTrigger className="h-8 w-36 border-transparent bg-transparent hover:border-[var(--border-strong)] hover:bg-[var(--surface)]">
+                          {s.ownerName ? (
+                            <span className="flex items-center gap-1.5">
+                              <Avatar name={s.ownerName} size={20} /> {s.ownerName}
+                            </span>
+                          ) : <SelectValue placeholder="Assign POC" />}
+                        </SelectTrigger>
+                        <SelectContent>
+                          {users.map((u) => (
+                            <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </td>
                     <td className="px-4 py-2.5 text-right tnum">{s.livesDone}{s.cancelled > 0 && <span className="text-[var(--text-tertiary)]"> · {s.cancelled}✕</span>}</td>
                     <td className="px-4 py-2.5 text-right tnum">{num(s.totalOrders)}</td>
