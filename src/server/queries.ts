@@ -34,13 +34,18 @@ export async function getSales(): Promise<SaleDTO[]> {
     stage: r.s.stage,
   }));
 
+  // Display FS# is sequential among non-cancelled lives (chronological), so a
+  // cancelled live never "uses up" a number and the max == total flash sales.
+  let liveNo = 0;
   return rows.map((r) => {
     const clashes = findClashes(r.s.id, r.s.startsAt, r.s.durationMin, candidates);
     const cust = num(r.s.customerDiscountPct);
     const sellerB = num(r.s.sellerBornePct);
+    const displayNo = r.s.stage === "cancelled" ? null : ++liveNo;
     return {
       id: r.s.id,
       fsNumber: r.s.fsNumber,
+      displayNo,
       sellerId: r.s.sellerId,
       sellerName: r.sellerName,
       pocUserId: r.s.pocUserId,

@@ -126,6 +126,16 @@ export async function updateSeller(id: string, input: Partial<import("zod").inpu
   revalidateAll();
 }
 
+export async function deleteSeller(id: string): Promise<void> {
+  // Remove the seller and everything tied to them (their lives + activity).
+  await db.delete(activityLog).where(eq(activityLog.sellerId, id));
+  const saleIds = await db.select({ id: flashSales.id }).from(flashSales).where(eq(flashSales.sellerId, id));
+  for (const s of saleIds) await db.delete(activityLog).where(eq(activityLog.saleId, s.id));
+  await db.delete(flashSales).where(eq(flashSales.sellerId, id));
+  await db.delete(sellers).where(eq(sellers.id, id));
+  revalidateAll();
+}
+
 /** Save a single performance-metric cell (the editable Dashboard sheet). */
 export async function updateMetric(id: string, column: string, value: number | null): Promise<void> {
   const allowed = new Set([

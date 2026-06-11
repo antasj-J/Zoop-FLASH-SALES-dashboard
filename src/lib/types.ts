@@ -33,6 +33,7 @@ export interface SellerDTO {
 export interface SaleDTO {
   id: string;
   fsNumber: number;
+  displayNo: number | null;
   sellerId: string;
   sellerName: string;
   pocUserId: string;

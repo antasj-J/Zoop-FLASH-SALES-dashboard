@@ -71,7 +71,7 @@ export function SaleDrawer({
           style={{ background: "linear-gradient(135deg, rgba(255,214,10,0.10), rgba(59,130,246,0.06) 60%, transparent)" }}
         >
           <div className="mb-1 flex items-center gap-2 text-xs text-[var(--text-tertiary)]">
-            <span className="tnum font-medium">{fsLabel(sale.fsNumber)}</span>
+            <span className="tnum font-medium">{sale.displayNo != null ? fsLabel(sale.displayNo) : "Cancelled"}</span>
             {sale.hasClash && (
               <span className="inline-flex items-center gap-1 text-[var(--danger)]">
                 <AlertTriangle className="size-3.5" strokeWidth={1.75} /> clash

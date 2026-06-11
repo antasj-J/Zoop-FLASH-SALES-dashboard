@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, ArrowUpDown, Download, Search } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/misc";
 import { useSales } from "@/hooks/queries";
 import { useSalesUI } from "@/components/sales-ui-provider";
 import { updateMetric } from "@/server/actions";
@@ -13,20 +15,63 @@ import { formatDateIST } from "@/lib/time";
 import { inr, cn } from "@/lib/utils";
 import { METRIC_FIELDS, type SaleDTO, type SaleMetrics } from "@/lib/types";
 
+type SortKey = "date" | "ordersCount" | "netGmvInr" | keyof SaleMetrics;
+
 // Editable spreadsheet of the old Dashboard tab. Every cell is editable inline.
 export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
   const qc = useQueryClient();
   const { data: sales = [] } = useSales(initialSales);
   const { openCreate } = useSalesUI();
+  const [q, setQ] = useState("");
+  const [onlyOrders, setOnlyOrders] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>("date");
+  const [sortDesc, setSortDesc] = useState(true);
 
-  // Only show sales that have happened (sale_done / payout_done) by default, newest first.
-  const rows = useMemo(
-    () =>
-      [...sales]
-        .filter((s) => ["sale_done", "payout_done"].includes(s.stage))
-        .sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt)),
-    [sales],
-  );
+  function getVal(s: SaleDTO, k: SortKey): number {
+    if (k === "date") return +new Date(s.startsAt);
+    if (k === "ordersCount") return s.ordersCount ?? -1;
+    if (k === "netGmvInr") return s.netGmvInr ?? -1;
+    return s.metrics[k] ?? -1;
+  }
+  function toggleSort(k: SortKey) {
+    if (sortKey === k) setSortDesc((d) => !d);
+    else { setSortKey(k); setSortDesc(true); }
+  }
+
+  const rows = useMemo(() => {
+    let list = sales.filter((s) => ["sale_done", "payout_done"].includes(s.stage));
+    if (onlyOrders) list = list.filter((s) => (s.ordersCount ?? 0) > 0);
+    if (q.trim()) list = list.filter((s) => s.sellerName.toLowerCase().includes(q.toLowerCase()));
+    const dir = sortDesc ? -1 : 1;
+    return [...list].sort((a, b) => (getVal(a, sortKey) - getVal(b, sortKey)) * dir);
+  }, [sales, onlyOrders, q, sortKey, sortDesc]);
+
+  function exportCsv() {
+    const headers = ["FS#", "Date", "Seller", "Stage", "Orders", "Net GMV", ...METRIC_FIELDS.map((f) => f.label), "ROAS"];
+    const lines = [headers.join(",")];
+    rows.forEach((s) => {
+      const roas = s.metrics.totalCostsInr && s.metrics.totalCostsInr > 0 && s.netGmvInr != null
+        ? (s.netGmvInr / s.metrics.totalCostsInr).toFixed(2) : "";
+      const cells = [
+        s.displayNo != null ? fsLabel(s.displayNo) : "",
+        formatDateIST(s.startsAt, "d MMM yyyy"),
+        `"${s.sellerName.replace(/"/g, '""')}"`,
+        STAGE_META[s.stage].label,
+        s.ordersCount ?? "",
+        s.netGmvInr ?? "",
+        ...METRIC_FIELDS.map((f) => s.metrics[f.key] ?? ""),
+        roas,
+      ];
+      lines.push(cells.join(","));
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `zoop-flash-sales-performance.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   // Totals row
   const totals = useMemo(() => {
@@ -53,26 +98,39 @@ export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
         title="Performance"
         actions={
           <>
-            <span className="hidden text-xs text-[var(--text-tertiary)] sm:inline">
-              {rows.length} lives · click any cell to edit
-            </span>
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <Switch checked={onlyOrders} onCheckedChange={setOnlyOrders} />
+              Only with orders
+            </label>
+            <Button variant="secondary" onClick={exportCsv}>
+              <Download className="size-4" strokeWidth={1.75} /> Export CSV
+            </Button>
             <Button variant="primary" onClick={() => openCreate()}>
               <Plus className="size-4" strokeWidth={1.75} /> New entry
             </Button>
           </>
         }
       />
+      <div className="flex items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2.5">
+        <div className="relative w-64">
+          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-tertiary)]" strokeWidth={1.75} />
+          <Input className="h-9 pl-8" placeholder="Search seller…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <span className="text-xs text-[var(--text-tertiary)]">
+          {rows.length} lives · click a header to sort · click a cell to edit
+        </span>
+      </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <table className="border-separate border-spacing-0 text-xs">
           <thead className="sticky top-0 z-10">
             <tr>
               <Th sticky left={0} className="min-w-[64px]">FS#</Th>
-              <Th sticky left={64} className="min-w-[96px]">Date</Th>
+              <Th sticky left={64} className="min-w-[96px]" onSort={() => toggleSort("date")} active={sortKey === "date"} desc={sortDesc}>Date</Th>
               <Th sticky left={160} className="min-w-[150px] border-r border-[var(--border-strong)]">Seller</Th>
-              <Th num>Orders</Th>
-              <Th num>Net GMV</Th>
+              <Th num onSort={() => toggleSort("ordersCount")} active={sortKey === "ordersCount"} desc={sortDesc}>Orders</Th>
+              <Th num onSort={() => toggleSort("netGmvInr")} active={sortKey === "netGmvInr"} desc={sortDesc}>Net GMV</Th>
               {METRIC_FIELDS.map((f) => (
-                <Th key={f.key} num>{f.label}</Th>
+                <Th key={f.key} num onSort={() => toggleSort(f.key)} active={sortKey === f.key} desc={sortDesc}>{f.label}</Th>
               ))}
               <Th num>ROAS</Th>
               <Th num>Conv%</Th>
@@ -88,7 +146,7 @@ export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
                 : "—";
               return (
                 <tr key={s.id} className="hover:bg-[var(--surface-2)]/50">
-                  <Td sticky left={0} className="tnum font-medium">{fsLabel(s.fsNumber)}</Td>
+                  <Td sticky left={0} className="tnum font-medium">{s.displayNo != null ? fsLabel(s.displayNo) : "—"}</Td>
                   <Td sticky left={64} className="tnum whitespace-nowrap text-[var(--text-secondary)]">
                     {formatDateIST(s.startsAt, "d MMM")}
                   </Td>
@@ -134,20 +192,32 @@ export function PerformanceView({ initialSales }: { initialSales: SaleDTO[] }) {
   );
 }
 
-function Th({ children, num, sticky, left, className }: {
+function Th({ children, num, sticky, left, className, onSort, active, desc }: {
   children?: React.ReactNode; num?: boolean; sticky?: boolean; left?: number; className?: string;
+  onSort?: () => void; active?: boolean; desc?: boolean;
 }) {
   return (
     <th
       style={sticky ? { left } : undefined}
       className={cn(
-        "h-9 border-b border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]",
+        "h-9 whitespace-nowrap border-b border-[var(--border)] bg-[var(--surface-2)] px-3 text-xs font-medium uppercase tracking-wide text-[var(--text-secondary)]",
         num ? "text-right" : "text-left",
         sticky && "sticky z-20",
         className,
       )}
     >
-      {children}
+      {onSort ? (
+        <button
+          onClick={onSort}
+          className={cn("inline-flex items-center gap-1 hover:text-[var(--text-primary)]", num && "ml-auto", active && "text-[var(--text-primary)]")}
+        >
+          {children}
+          <ArrowUpDown className={cn("size-3", active ? "opacity-90" : "opacity-40")} />
+          {active && <span className="text-[9px]">{desc ? "↓" : "↑"}</span>}
+        </button>
+      ) : (
+        children
+      )}
     </th>
   );
 }

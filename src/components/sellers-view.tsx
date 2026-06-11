@@ -2,14 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Search, ArrowUpDown } from "lucide-react";
+import { Search, ArrowUpDown, Pencil, Trash2, Plus, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Avatar } from "@/components/ui/misc";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSellers, useUsers } from "@/hooks/queries";
-import { updateSeller } from "@/server/actions";
-import { SELLER_STAGE_META } from "@/lib/domain";
+import { updateSeller, createSeller, deleteSeller } from "@/server/actions";
+import { SELLER_STAGES, SELLER_STAGE_META } from "@/lib/domain";
 import { formatDateIST } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
 import type { SellerDTO } from "@/lib/types";
@@ -22,6 +25,7 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
   const { data: sellers = [] } = useSellers(initialSellers);
   const { data: users = [] } = useUsers();
   const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<SellerDTO | "new" | null>(null);
 
   async function setOwner(sellerId: string, ownerUserId: string) {
     // Owner = POC for all of this seller's lives; future bookings auto-use it.
@@ -76,6 +80,9 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
               <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--text-tertiary)]" strokeWidth={1.75} />
               <Input className="h-9 pl-8" placeholder="Search sellers…" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
+            <Button variant="primary" onClick={() => setEditing("new")}>
+              <Plus className="size-4" strokeWidth={1.75} /> New seller
+            </Button>
           </div>
         }
       />
@@ -92,6 +99,7 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
                 <Th num onClick={() => toggleSort("totalGmv")}>Total GMV</Th>
                 <Th num onClick={() => toggleSort("avgGmvPerLive")}>Avg GMV/live</Th>
                 <Th num onClick={() => toggleSort("lastLiveAt")}>Last live</Th>
+                <th className="px-4 py-2.5" />
               </tr>
             </thead>
             <tbody>
@@ -129,6 +137,18 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
                     <td className="px-4 py-2.5 text-right tnum text-[var(--text-secondary)]">
                       {s.lastLiveAt ? formatDateIST(s.lastLiveAt, "d MMM yy") : "—"}
                     </td>
+                    <td className="px-2 py-2.5">
+                      <div className="flex items-center justify-end gap-0.5">
+                        <button
+                          aria-label="Edit seller"
+                          onClick={() => setEditing(s)}
+                          className="rounded-md p-1.5 text-[var(--text-tertiary)] hover:bg-[var(--surface-2)] hover:text-[var(--text-primary)]"
+                        >
+                          <Pencil className="size-4" strokeWidth={1.75} />
+                        </button>
+                        <DeleteButton seller={s} onDeleted={() => qc.invalidateQueries()} />
+                      </div>
+                    </td>
                   </tr>
                 );
               })}
@@ -139,13 +159,165 @@ export function SellersView({ initialSellers }: { initialSellers: SellerDTO[] })
                 <td className="px-4 py-2.5 text-right tnum">{totals.lives}</td>
                 <td className="px-4 py-2.5 text-right tnum">{num(totals.orders)}</td>
                 <td className="px-4 py-2.5 text-right tnum">{inr(totals.gmv)}</td>
-                <td /><td />
+                <td /><td /><td />
               </tr>
             </tfoot>
           </table>
         </div>
       </div>
+
+      <SellerEditModal
+        seller={editing}
+        users={users}
+        onClose={() => setEditing(null)}
+        onSaved={() => qc.invalidateQueries()}
+      />
     </>
+  );
+}
+
+function DeleteButton({ seller, onDeleted }: { seller: SellerDTO; onDeleted: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const hasLives = seller.booked + seller.cancelled > 0;
+  return (
+    <button
+      aria-label="Delete seller"
+      disabled={busy}
+      onClick={async () => {
+        if (!confirm) {
+          setConfirm(true);
+          setTimeout(() => setConfirm(false), 3000);
+          return;
+        }
+        if (hasLives && !window.confirm(`Delete ${seller.name} and all ${seller.booked + seller.cancelled} of their lives? This can't be undone.`)) return;
+        setBusy(true);
+        try { await deleteSeller(seller.id); onDeleted(); } finally { setBusy(false); }
+      }}
+      className={cn(
+        "rounded-md p-1.5",
+        confirm ? "bg-[var(--danger)] text-white" : "text-[var(--text-tertiary)] hover:bg-[var(--surface-2)] hover:text-[var(--danger)]",
+      )}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" strokeWidth={1.75} />}
+    </button>
+  );
+}
+
+function SellerEditModal({ seller, users, onClose, onSaved }: {
+  seller: SellerDTO | "new" | null;
+  users: { id: string; name: string }[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const isNew = seller === "new";
+  const s = seller === "new" || seller === null ? null : seller;
+  const [form, setForm] = useState(() => init(s));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // re-init when target changes
+  const key = s?.id ?? (isNew ? "new" : "none");
+  const [lastKey, setLastKey] = useState(key);
+  if (key !== lastKey) { setLastKey(key); setForm(init(s)); setErr(null); }
+
+  function init(x: SellerDTO | null) {
+    return {
+      name: x?.name ?? "",
+      stage: x?.stage ?? "lead",
+      ownerUserId: x?.ownerUserId ?? "",
+      location: x?.location ?? "",
+      avgPriceInr: x?.avgPriceInr?.toString() ?? "",
+      contactHandle: x?.contactHandle ?? "",
+      repeatCadence: x?.repeatCadence ?? "",
+      notes: x?.notes ?? "",
+    };
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    setBusy(true);
+    setErr(null);
+    const payload = {
+      name: form.name.trim(),
+      stage: form.stage,
+      ownerUserId: form.ownerUserId || null,
+      location: form.location || null,
+      avgPriceInr: form.avgPriceInr ? Number(form.avgPriceInr) : null,
+      contactHandle: form.contactHandle || null,
+      repeatCadence: form.repeatCadence || null,
+      notes: form.notes || null,
+    };
+    try {
+      if (isNew) await createSeller(payload);
+      else if (s) await updateSeller(s.id, payload);
+      onSaved();
+      onClose();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open={seller !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{isNew ? "New seller" : `Edit ${s?.name}`}</DialogTitle></DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2 space-y-1.5">
+              <Label>Name</Label>
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Stage</Label>
+              <Select value={form.stage} onValueChange={(v) => setForm({ ...form, stage: v as SellerDTO["stage"] })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {SELLER_STAGES.map((st) => (<SelectItem key={st} value={st}>{SELLER_STAGE_META[st].label}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Owner / POC</Label>
+              <Select value={form.ownerUserId} onValueChange={(v) => setForm({ ...form, ownerUserId: v })}>
+                <SelectTrigger><SelectValue placeholder="Unassigned" /></SelectTrigger>
+                <SelectContent>
+                  {users.map((u) => (<SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Location</Label>
+              <Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Delhi" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Avg price ₹</Label>
+              <Input inputMode="numeric" value={form.avgPriceInr} onChange={(e) => setForm({ ...form, avgPriceInr: e.target.value })} placeholder="1000" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Contact (phone / IG / WA)</Label>
+              <Input value={form.contactHandle} onChange={(e) => setForm({ ...form, contactHandle: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Cadence</Label>
+              <Input value={form.repeatCadence} onChange={(e) => setForm({ ...form, repeatCadence: e.target.value })} placeholder="Sat 4 PM" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Notes</Label>
+            <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          </div>
+          {err && <p className="text-sm text-[var(--danger)]">{err}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy && <Loader2 className="size-4 animate-spin" />} {isNew ? "Create" : "Save"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

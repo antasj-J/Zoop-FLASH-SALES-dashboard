@@ -53,6 +53,19 @@ export function TrackerView({
   const operators = users.filter((u) => u.active);
   const todayKey = istDateKey(new Date());
 
+  const stats = useMemo(() => {
+    const now = Date.now();
+    const done = sales.filter((s) => s.stage === "sale_done" || s.stage === "payout_done");
+    return {
+      done: done.length,
+      cancelled: sales.filter((s) => s.stage === "cancelled").length,
+      upcoming: sales.filter((s) => s.stage !== "cancelled" && +new Date(s.startsAt) >= now).length,
+      gmv: done.reduce((a, s) => a + (s.netGmvInr ?? 0), 0),
+      orders: done.reduce((a, s) => a + (s.ordersCount ?? 0), 0),
+      payoutsPending: sales.filter((s) => s.payoutStatus === "pending").length,
+    };
+  }, [sales]);
+
   const rows = useMemo(() => {
     const now = Date.now();
     const weekEnd = now + 7 * 864e5;
@@ -98,9 +111,12 @@ export function TrackerView({
         enableSorting: false,
       },
       {
-        accessorKey: "fsNumber",
+        accessorKey: "displayNo",
         header: "FS#",
-        cell: ({ row }) => <span className="tnum">{fsLabel(row.original.fsNumber)}</span>,
+        cell: ({ row }) =>
+          row.original.displayNo != null
+            ? <span className="tnum">{fsLabel(row.original.displayNo)}</span>
+            : <span className="text-[var(--text-tertiary)]">—</span>,
       },
       {
         accessorKey: "startsAt",
@@ -197,6 +213,16 @@ export function TrackerView({
           </Button>
         }
       />
+
+      {/* Top stats */}
+      <div className="flex flex-wrap items-stretch gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-3">
+        <Stat label="Flash sales done" value={num(stats.done)} accent="var(--success)" />
+        <Stat label="Upcoming" value={num(stats.upcoming)} accent="var(--blue)" />
+        <Stat label="Cancelled" value={num(stats.cancelled)} accent="var(--danger)" />
+        <Stat label="Total GMV" value={inr(stats.gmv)} accent="var(--zoop-black)" />
+        <Stat label="Total orders" value={num(stats.orders)} />
+        <Stat label="Payouts pending" value={num(stats.payoutsPending)} accent="var(--warning)" />
+      </div>
 
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2.5">
         <div className="relative w-72">
@@ -330,4 +356,14 @@ function rowTone(sale: SaleDTO, todayKey: string) {
     return { trBg: "rgba(255,214,10,0.13)", stickyBg: "#fffbeb", accent: "var(--zoop-yellow)" };
   }
   return { trBg: "transparent", stickyBg: "var(--surface)", accent: "transparent" };
+}
+
+function Stat({ label, value, accent }: { label: string; value: React.ReactNode; accent?: string }) {
+  return (
+    <div className="flex min-w-[110px] flex-col rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+      style={accent ? { borderLeft: `3px solid ${accent}` } : undefined}>
+      <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-tertiary)]">{label}</span>
+      <span className="tnum text-lg font-semibold text-[var(--text-primary)]">{value}</span>
+    </div>
+  );
 }
