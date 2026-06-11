@@ -19,14 +19,13 @@ export function Badge({ className, ...props }: React.HTMLAttributes<HTMLSpanElem
 
 export function StageBadge({ stage }: { stage: SaleStage }) {
   const meta = STAGE_META[stage];
-  const cancelled = stage === "cancelled";
   return (
     <span
       className="inline-flex h-[22px] items-center rounded-full px-2.5 text-xs font-medium"
       style={{
-        backgroundColor: meta.bg,
-        color: cancelled ? "var(--text-tertiary)" : meta.hex,
-        textDecoration: cancelled ? "line-through" : undefined,
+        backgroundColor: meta.outline ? "transparent" : meta.bg,
+        color: meta.text,
+        boxShadow: meta.outline ? `inset 0 0 0 1px ${meta.hex}` : undefined,
       }}
     >
       {meta.label}

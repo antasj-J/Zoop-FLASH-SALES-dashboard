@@ -33,8 +33,9 @@ export function EventBlock({
       onPointerDown={onPointerDownMove}
       style={{
         ...style,
-        backgroundColor: cancelled ? "var(--surface-2)" : meta.bg,
-        borderColor: cancelled ? "var(--border)" : `${meta.hex}55`,
+        backgroundColor: cancelled ? "var(--surface-2)" : meta.outline ? "var(--surface)" : meta.bg,
+        borderColor: cancelled ? "var(--border)" : meta.outline ? meta.hex : `${meta.hex}55`,
+        borderWidth: meta.outline ? 1.5 : 1,
       }}
       className={cn(
         "group absolute overflow-hidden rounded-md border px-1.5 py-1 text-left select-none",
@@ -53,7 +54,7 @@ export function EventBlock({
         />
       )}
       <div className="pl-1.5" style={cancelled ? { opacity: 0.5 } : undefined}>
-        <div className="tnum truncate text-[10px] leading-tight" style={{ color: meta.hex, fontWeight: 600 }}>
+        <div className="tnum truncate text-[10px] leading-tight" style={{ color: meta.text, fontWeight: 600 }}>
           {formatTimeRange(sale.startsAt, sale.durationMin)}
         </div>
         <div

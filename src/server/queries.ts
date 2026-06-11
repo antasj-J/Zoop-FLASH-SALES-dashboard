@@ -99,11 +99,16 @@ export async function getSellers(): Promise<SellerDTO[]> {
     .leftJoin(ownerUser, eq(sellers.ownerUserId, ownerUser.id))
     .orderBy(sellers.name);
 
+  const doneFilter = sql`${flashSales.stage} in ('sale_done','payout_done')`;
   const agg = await db
     .select({
       sellerId: flashSales.sellerId,
-      lives: sql<number>`count(*) filter (where ${flashSales.stage} <> 'cancelled')`,
-      lastLive: sql<Date | null>`max(${flashSales.startsAt})`,
+      lives: sql<number>`count(*) filter (where ${doneFilter})`,
+      booked: sql<number>`count(*) filter (where ${flashSales.stage} <> 'cancelled')`,
+      cancelled: sql<number>`count(*) filter (where ${flashSales.stage} = 'cancelled')`,
+      lastLive: sql<Date | null>`max(${flashSales.startsAt}) filter (where ${doneFilter})`,
+      totalGmv: sql<number | null>`sum(${flashSales.netGmvInr}) filter (where ${doneFilter})`,
+      totalOrders: sql<number | null>`sum(${flashSales.ordersCount}) filter (where ${doneFilter})`,
       avgGmv: sql<number | null>`avg(${flashSales.netGmvInr}) filter (where ${flashSales.netGmvInr} is not null)`,
     })
     .from(flashSales)
@@ -126,6 +131,10 @@ export async function getSellers(): Promise<SellerDTO[]> {
       notes: r.seller.notes,
       repeatCadence: r.seller.repeatCadence,
       livesDone: Number(a?.lives ?? 0),
+      booked: Number(a?.booked ?? 0),
+      cancelled: Number(a?.cancelled ?? 0),
+      totalGmv: a?.totalGmv != null ? Math.round(Number(a.totalGmv)) : 0,
+      totalOrders: a?.totalOrders != null ? Number(a.totalOrders) : 0,
       lastLiveAt: a?.lastLive ? new Date(a.lastLive).toISOString() : null,
       avgGmvPerLive: a?.avgGmv != null ? Math.round(Number(a.avgGmv)) : null,
     } satisfies SellerDTO;

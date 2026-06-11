@@ -22,6 +22,10 @@ export interface SellerDTO {
   notes: string | null;
   repeatCadence: string | null;
   livesDone: number;
+  booked: number;
+  cancelled: number;
+  totalGmv: number;
+  totalOrders: number;
   lastLiveAt: string | null;
   avgGmvPerLive: number | null;
 }

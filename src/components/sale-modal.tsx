@@ -111,9 +111,12 @@ export function SaleModal({
   useEffect(() => {
     if (!open) return;
     const last = prefill.sellerId ? lastForSeller(prefill.sellerId) : undefined;
+    const sellerOwner = prefill.sellerId
+      ? sellers.find((s) => s.id === prefill.sellerId)?.ownerUserId ?? undefined
+      : undefined;
     reset({
       sellerId: prefill.sellerId ?? "",
-      pocUserId: prefill.pocUserId ?? currentUserId,
+      pocUserId: prefill.pocUserId ?? sellerOwner ?? currentUserId,
       dateISO: prefill.dateISO ?? todayISO(),
       timeHHmm: prefill.timeHHmm ?? "16:00",
       durationMin: prefill.durationMin ?? 90,
@@ -224,6 +227,10 @@ export function SaleModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 rounded-t-lg"
+          style={{ background: "linear-gradient(90deg, var(--zoop-yellow), var(--blue))" }}
+        />
         <DialogHeader>
           <DialogTitle>
             {mode === "edit"
@@ -272,7 +279,12 @@ export function SaleModal({
             <SellerPicker
               sellers={sellers}
               value={sellerId || null}
-              onChange={(id) => setValue("sellerId", id)}
+              onChange={(id) => {
+                setValue("sellerId", id);
+                // Auto-assign POC to this seller's owner (their usual operator).
+                const owner = sellers.find((s) => s.id === id)?.ownerUserId;
+                if (owner) setValue("pocUserId", owner);
+              }}
               onCreateNew={async (name) => {
                 if (!name) return;
                 const id = await onCreateSeller(name);
@@ -341,22 +353,28 @@ export function SaleModal({
               zoopBorne != null ? `Zoop bears ${zoopBorne}%` : "Discount, payout"
             }
           >
-            <div className="grid grid-cols-3 gap-3">
-              <Field label="Cust. discount %">
-                <Input type="number" step="0.5" placeholder="20" {...register("customerDiscountPct")} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Customer discount %">
+                <Input inputMode="decimal" placeholder="20" {...register("customerDiscountPct")} />
               </Field>
-              <Field label="Seller-borne %">
-                <Input type="number" step="0.5" placeholder="10" {...register("sellerBornePct")} />
-              </Field>
-              <Field label="Cap (₹)">
-                <Input type="number" placeholder="—" {...register("capInr")} />
+              <Field label="Cap — up to ₹">
+                <Input inputMode="numeric" placeholder="200" {...register("capInr")} />
               </Field>
             </div>
-            {zoopBorne != null && (
-              <p className="mt-2 text-xs text-[var(--text-tertiary)]">
-                Zoop-borne = {zoopBorne}% (customer − seller).
+            <div className="mt-3">
+              <Field label="Seller bears % (optional — Zoop bears the rest)">
+                <Input inputMode="decimal" placeholder="0" {...register("sellerBornePct")} />
+              </Field>
+            </div>
+            {custPct ? (
+              <p className="mt-2 rounded-md bg-[var(--surface-2)] px-2.5 py-2 text-xs text-[var(--text-secondary)]">
+                <span className="font-medium text-[var(--text-primary)]">{custPct}% off</span>
+                {watch("capInr") ? <> up to ₹{Number(watch("capInr")).toLocaleString("en-IN")}</> : null}.
+                {" "}Zoop bears{" "}
+                <span className="font-medium" style={{ color: "var(--blue)" }}>{Math.max(0, +custPct - (+sellerPct || 0))}%</span>
+                {sellerPct ? <>, seller bears {sellerPct}%</> : <> (seller bears nothing)</>}.
               </p>
-            )}
+            ) : null}
             <div className="mt-3">
               <Field label="Payout status">
                 <Select value={watch("payoutStatus")} onValueChange={(v) => setValue("payoutStatus", v as FormValues["payoutStatus"])}>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Calendar, LayoutList, Trophy, KanbanSquare, BarChart3 } from "lucide-react";
+import { Calendar, LayoutList, Store, KanbanSquare, BarChart3 } from "lucide-react";
 import { Avatar } from "@/components/ui/misc";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -15,7 +15,7 @@ const NAV = [
   { href: "/",            label: "Calendar",    icon: Calendar,     color: "#3b82f6" },
   { href: "/tracker",     label: "Tracker",     icon: LayoutList,   color: "#6366f1" },
   { href: "/performance", label: "Performance", icon: BarChart3,    color: "#059669" },
-  { href: "/scoreboard",  label: "Scoreboard",  icon: Trophy,       color: "#f59e0b" },
+  { href: "/sellers",     label: "Sellers",     icon: Store,        color: "#f59e0b" },
   { href: "/pipeline",    label: "Pipeline",    icon: KanbanSquare, color: "#8b5cf6" },
 ] as const;
 
