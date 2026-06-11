@@ -55,7 +55,43 @@ export interface SaleDTO {
   endsAt: string;
   hasClash: boolean;
   clashWith: { id: string; fsNumber: number; sellerName: string }[];
+  // Performance metrics (old Dashboard tab)
+  metrics: SaleMetrics;
 }
+
+export interface SaleMetrics {
+  zoopFollowers: number | null;
+  inLiveSignups: number | null;
+  downloadsDriven: number | null;
+  viewStarts: number | null;
+  uniqueViewers: number | null;
+  watched3min: number | null;
+  peakConcurrent: number | null;
+  addToCarts: number | null;
+  uniqueBuyers: number | null;
+  metaSpendInr: number | null;
+  aisensyInr: number | null;
+  discountsInr: number | null;
+  totalCostsInr: number | null;
+  profitLossInr: number | null;
+}
+
+export const METRIC_FIELDS: { key: keyof SaleMetrics; label: string; money?: boolean }[] = [
+  { key: "zoopFollowers", label: "Followers" },
+  { key: "inLiveSignups", label: "In-live signups" },
+  { key: "downloadsDriven", label: "Downloads" },
+  { key: "viewStarts", label: "View starts" },
+  { key: "uniqueViewers", label: "Unique viewers" },
+  { key: "watched3min", label: "Watched >3min" },
+  { key: "peakConcurrent", label: "Peak concurrent" },
+  { key: "addToCarts", label: "Add to carts" },
+  { key: "uniqueBuyers", label: "Unique buyers" },
+  { key: "metaSpendInr", label: "Meta spend", money: true },
+  { key: "aisensyInr", label: "Aisensy", money: true },
+  { key: "discountsInr", label: "Discounts", money: true },
+  { key: "totalCostsInr", label: "Total costs", money: true },
+  { key: "profitLossInr", label: "Profit/(Loss)", money: true },
+];
 
 export interface ActivityDTO {
   id: string;

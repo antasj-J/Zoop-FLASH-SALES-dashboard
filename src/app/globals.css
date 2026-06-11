@@ -11,15 +11,16 @@
   --zoop-yellow-hover: #f5c800;
   --zoop-black: #0a0a0a;
 
-  /* Neutrals — the workhorse */
-  --bg: #fafafa;
+  /* Neutrals — faintly cool so the app isn't all-white */
+  --bg: #f4f6fb;
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
+  --surface-2: #eef1f7;
+  --border: #e2e6ef;
+  --border-strong: #cdd3e0;
   --text-primary: #18181b;
   --text-secondary: #52525b;
-  --text-tertiary: #a1a1aa;
+  --text-tertiary: #9ca3af;
+  --blue: #3b82f6;
 
   /* Semantic */
   --danger: #dc2626;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Calendar, LayoutList, Trophy, KanbanSquare } from "lucide-react";
+import { Calendar, LayoutList, Trophy, KanbanSquare, BarChart3 } from "lucide-react";
 import { ZoopLogo } from "@/components/zoop-logo";
 import { Avatar } from "@/components/ui/misc";
 import { useCurrentUser } from "@/components/user-context";
@@ -10,10 +10,11 @@ import { OPERATORS, type Operator } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/",           label: "Calendar",   icon: Calendar      },
-  { href: "/tracker",    label: "Tracker",    icon: LayoutList    },
-  { href: "/scoreboard", label: "Scoreboard", icon: Trophy        },
-  { href: "/pipeline",   label: "Pipeline",   icon: KanbanSquare  },
+  { href: "/",            label: "Calendar",    icon: Calendar,     color: "#3b82f6" },
+  { href: "/tracker",     label: "Tracker",     icon: LayoutList,   color: "#6366f1" },
+  { href: "/performance", label: "Performance", icon: BarChart3,    color: "#059669" },
+  { href: "/scoreboard",  label: "Scoreboard",  icon: Trophy,       color: "#f59e0b" },
+  { href: "/pipeline",    label: "Pipeline",    icon: KanbanSquare, color: "#8b5cf6" },
 ] as const;
 
 export function Sidebar() {
@@ -41,7 +42,7 @@ export function Sidebar() {
                   : "text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--text-primary)]",
               )}
             >
-              <Icon className="size-4" strokeWidth={1.75} />
+              <Icon className="size-4" strokeWidth={1.75} style={{ color: item.color }} />
               {item.label}
             </Link>
           );

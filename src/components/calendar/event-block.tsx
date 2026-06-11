@@ -11,6 +11,7 @@ export function EventBlock({
   sale,
   style,
   dragging,
+  translucent,
   onPointerDownMove,
   onPointerDownResize,
   onClick,
@@ -18,6 +19,7 @@ export function EventBlock({
   sale: SaleDTO;
   style: React.CSSProperties;
   dragging?: boolean;
+  translucent?: boolean;
   onPointerDownMove?: (e: React.PointerEvent) => void;
   onPointerDownResize?: (e: React.PointerEvent) => void;
   onClick?: () => void;
@@ -38,11 +40,13 @@ export function EventBlock({
         borderColor: cancelled ? "var(--border)" : `${meta.hex}40`,
       }}
       className={cn(
-        "group absolute overflow-hidden rounded-lg border px-2 py-1.5 text-left select-none",
+        "group absolute overflow-hidden rounded-lg border px-2 py-1.5 text-left select-none backdrop-blur-[1px]",
         "transition-all duration-150",
         dragging
-          ? "z-30 scale-[1.03] shadow-[0_8px_32px_-4px_rgba(0,0,0,0.18)] cursor-grabbing"
-          : "cursor-pointer hover:brightness-95 hover:shadow-[0_2px_12px_-2px_rgba(0,0,0,0.12)]",
+          ? "z-30 scale-[1.02] shadow-[0_8px_32px_-4px_rgba(0,0,0,0.18)] cursor-grabbing"
+          : "cursor-pointer hover:z-50 hover:shadow-[0_4px_16px_-2px_rgba(0,0,0,0.16)] hover:!opacity-100",
+        // overlapping cards sit translucent so the ones beneath stay legible
+        translucent && !dragging && "opacity-90",
         sale.hasClash && "ring-2 ring-[var(--danger)] ring-offset-1",
       )}
     >

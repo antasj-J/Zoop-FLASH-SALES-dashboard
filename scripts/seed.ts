@@ -1,26 +1,26 @@
 /**
- * Seed the Supabase DB from the real Google-Sheet export.
+ * Seed the Supabase DB from the real Calendar + Dashboard data.
  *   npx tsx scripts/seed.ts
- * Truncates app tables first, then reinserts. Password for all users: zoop1234.
+ * Truncates app tables first, then reinserts.
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
 
-import { db } from "../src/db";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "../src/db/schema";
 import { seedDatabase } from "../src/db/seed-core";
-const SEED_PASSWORD = "(no password needed — open access app)";
 
 async function main() {
+  const client = postgres(process.env.DATABASE_URL!, { ssl: "require", max: 1 });
+  const db = drizzle(client, { schema });
   console.log("→ seeding…");
   const counts = await seedDatabase(db);
-  console.log(`✓ ${counts.users} users (password: ${SEED_PASSWORD})`);
+  console.log(`✓ ${counts.users} operators`);
   console.log(`✓ ${counts.sellers} sellers`);
   console.log(`✓ ${counts.sales} flash sales`);
-  console.log("Done. Log in with amj@zoop.app / zoop1234");
+  await client.end();
   process.exit(0);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main().catch((e) => { console.error(e); process.exit(1); });

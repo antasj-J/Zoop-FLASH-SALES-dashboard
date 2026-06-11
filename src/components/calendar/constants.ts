@@ -1,8 +1,8 @@
-export const START_HOUR = 7; // grid top
-export const END_HOUR = 23; // grid bottom (11 PM)
-export const HOUR_PX = 96; // 96px = 1 hour (UI guidelines §6)
+export const START_HOUR = 10; // 10 AM
+export const END_HOUR = 24; // 12 AM (midnight)
+export const HOUR_PX = 80;
 export const SNAP_MIN = 15;
-export const DAY_HEADER_PX = 40;
+export const DAY_HEADER_PX = 44;
 
 export const TOTAL_HOURS = END_HOUR - START_HOUR;
 export const GRID_HEIGHT = TOTAL_HOURS * HOUR_PX;

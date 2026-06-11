@@ -15,7 +15,8 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex h-14 shrink-0 items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-6",
+        "relative flex h-14 shrink-0 items-center gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-6",
+        "after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-gradient-to-r after:from-[var(--zoop-yellow)] after:via-[var(--blue)] after:to-transparent after:opacity-60",
         className,
       )}
     >

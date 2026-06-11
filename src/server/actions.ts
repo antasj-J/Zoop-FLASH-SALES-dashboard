@@ -125,6 +125,19 @@ export async function updateSeller(id: string, input: Partial<import("zod").inpu
   revalidateAll();
 }
 
+/** Save a single performance-metric cell (the editable Dashboard sheet). */
+export async function updateMetric(id: string, column: string, value: number | null): Promise<void> {
+  const allowed = new Set([
+    "zoopFollowers","inLiveSignups","downloadsDriven","viewStarts","uniqueViewers",
+    "watched3min","peakConcurrent","addToCarts","uniqueBuyers","metaSpendInr",
+    "aisensyInr","discountsInr","totalCostsInr","profitLossInr","ordersCount","netGmvInr",
+  ]);
+  if (!allowed.has(column)) throw new Error("Invalid column");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await db.update(flashSales).set({ [column]: value, updatedAt: new Date() } as any).where(eq(flashSales.id, id));
+  revalidateAll();
+}
+
 /** Look up a user ID by name — used client-side to map selected operator to DB id. */
 export async function getUserIdByName(name: string): Promise<string | null> {
   const [u] = await db.select({ id: users.id }).from(users).where(eq(users.name, name)).limit(1);

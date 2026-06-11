@@ -67,6 +67,22 @@ export async function getSales(): Promise<SaleDTO[]> {
       endsAt: endsAt(r.s.startsAt, r.s.durationMin).toISOString(),
       hasClash: clashes.length > 0 && r.s.stage !== "cancelled",
       clashWith: clashes.map((c) => ({ id: c.id, fsNumber: c.fsNumber, sellerName: c.sellerName })),
+      metrics: {
+        zoopFollowers: r.s.zoopFollowers,
+        inLiveSignups: r.s.inLiveSignups,
+        downloadsDriven: r.s.downloadsDriven,
+        viewStarts: r.s.viewStarts,
+        uniqueViewers: r.s.uniqueViewers,
+        watched3min: r.s.watched3min,
+        peakConcurrent: r.s.peakConcurrent,
+        addToCarts: r.s.addToCarts,
+        uniqueBuyers: r.s.uniqueBuyers,
+        metaSpendInr: r.s.metaSpendInr,
+        aisensyInr: r.s.aisensyInr,
+        discountsInr: r.s.discountsInr,
+        totalCostsInr: r.s.totalCostsInr,
+        profitLossInr: r.s.profitLossInr,
+      },
     } satisfies SaleDTO;
   });
 }

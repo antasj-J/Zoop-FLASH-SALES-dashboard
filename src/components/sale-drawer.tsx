@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pencil, CopyPlus, Ban, ExternalLink, AlertTriangle, Link2 } from "lucide-react";
+import { Pencil, CopyPlus, Ban, ExternalLink, AlertTriangle, Link2, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { useSaleActivity } from "@/hooks/queries";
 import { patchSale, cancelSale } from "@/server/actions";
 import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
 import { formatDateIST, formatTimeRange } from "@/lib/time";
-import { inr, num } from "@/lib/utils";
+import { inr, num, cn } from "@/lib/utils";
 import type { SaleDTO, UserDTO } from "@/lib/types";
 
 export function SaleDrawer({
@@ -40,8 +40,12 @@ export function SaleDrawer({
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
+  const [showCommercials, setShowCommercials] = useState(false);
+  const [showPrep, setShowPrep] = useState(false);
+
   if (!sale) return null;
   const isPast = new Date(sale.startsAt).getTime() < Date.now();
+  const prepDone = [sale.prepBannerDone, sale.prepScheduledLiveDone, sale.prepClevertapDone, sale.prepWaBroadcastDone].filter(Boolean).length;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -58,7 +62,7 @@ export function SaleDrawer({
 
   return (
     <Sheet open={!!sale} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent width={480} className="flex flex-col">
+      <SheetContent width={560} className="flex flex-col">
         <SheetTitle className="sr-only">{fsLabel(sale.fsNumber)} details</SheetTitle>
 
         {/* Header */}
@@ -153,13 +157,30 @@ export function SaleDrawer({
             </Select>
           </Section>
 
-          {/* Commercials */}
-          <Section title="Commercials">
-            <CommercialsEditor sale={sale} onSaved={() => qc.invalidateQueries()} />
-          </Section>
+          {/* Outcome — shown first for past sales since it's what matters */}
+          {isPast && (
+            <Section title="Outcome">
+              <OutcomeEditor sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
+            </Section>
+          )}
 
-          {/* Prep */}
-          <Section title="Prep checklist">
+          {/* Commercials — collapsed */}
+          <Collapsible
+            label="Commercials"
+            summary={sale.customerDiscountPct != null ? `${sale.customerDiscountPct}% / ${sale.sellerBornePct ?? 0}%` : "Add discount terms"}
+            open={showCommercials}
+            onToggle={() => setShowCommercials((v) => !v)}
+          >
+            <CommercialsEditor sale={sale} onSaved={() => qc.invalidateQueries()} />
+          </Collapsible>
+
+          {/* Prep — collapsed */}
+          <Collapsible
+            label="Prep checklist"
+            summary={`${prepDone}/4 done`}
+            open={showPrep}
+            onToggle={() => setShowPrep((v) => !v)}
+          >
             <div className="grid grid-cols-2 gap-2">
               {prepItems.map((p) => (
                 <label
@@ -182,14 +203,7 @@ export function SaleDrawer({
                 : <span className="text-[var(--text-tertiary)]">No Linkrunner URL</span>
               }
             </div>
-          </Section>
-
-          {/* Outcome */}
-          {isPast && (
-            <Section title="Outcome">
-              <OutcomeEditor sale={sale} onSaved={() => qc.invalidateQueries()} currentUserName={currentUserName} />
-            </Section>
-          )}
+          </Collapsible>
 
           {/* Notes */}
           <Section title="Notes">
@@ -219,6 +233,23 @@ export function SaleDrawer({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function Collapsible({ label, summary, open, onToggle, children }: {
+  label: string; summary?: string; open: boolean; onToggle: () => void; children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-[var(--border)]">
+      <button type="button" onClick={onToggle} className="flex w-full items-center justify-between px-3 py-2.5">
+        <span className="text-sm font-medium text-[var(--text-primary)]">{label}</span>
+        <span className="flex items-center gap-2">
+          {!open && summary && <span className="text-xs text-[var(--text-tertiary)]">{summary}</span>}
+          <ChevronRight className={cn("size-4 text-[var(--text-tertiary)] transition-transform", open && "rotate-90")} strokeWidth={1.75} />
+        </span>
+      </button>
+      {open && <div className="border-t border-[var(--border)] p-3">{children}</div>}
+    </div>
   );
 }
 
