@@ -48,9 +48,12 @@ export function PrepDock() {
 
   const tasks = useMemo(() => {
     if (!myId) return [];
-    const now = Date.now();
+    // Only lives scheduled for today or tomorrow (IST).
+    const today = istDateKey(new Date());
+    const tomorrow = istDateKey(new Date(Date.now() + 864e5));
     return sales
-      .filter((s) => s.pocUserId === myId && s.stage !== "cancelled" && +new Date(s.startsAt) >= now)
+      .filter((s) => s.pocUserId === myId && s.stage !== "cancelled")
+      .filter((s) => { const k = istDateKey(s.startsAt); return k === today || k === tomorrow; })
       .filter((s) => ITEMS.some((it) => !isDone(s, it.key)))
       .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
   }, [sales, myId]);

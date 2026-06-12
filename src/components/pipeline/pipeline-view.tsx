@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, Plus, MapPin } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/misc";
 import { SellerDrawer } from "@/components/pipeline/seller-drawer";
-import { useSellers, useSales } from "@/hooks/queries";
+import { SellerEditModal } from "@/components/sellers-view";
+import { useSellers, useSales, useUsers } from "@/hooks/queries";
 import { useSalesUI } from "@/components/sales-ui-provider";
 import { updateSeller } from "@/server/actions";
 import {
@@ -33,9 +34,11 @@ export function PipelineView({
   const qc = useQueryClient();
   const { data: sellers = [] } = useSellers(initialSellers);
   const { data: sales = [] } = useSales(initialSales);
+  const { data: users = [] } = useUsers(initialUsers);
   const { openCreate } = useSalesUI();
   const [tab, setTab] = useState<"board" | "recurring">("board");
   const [openSellerId, setOpenSellerId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<SellerDTO | "new" | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
   const byStage = useMemo(() => {
@@ -83,6 +86,11 @@ export function PipelineView({
             </TabsList>
           </Tabs>
         }
+        actions={
+          <Button variant="primary" onClick={() => setEditing("new")}>
+            <Plus className="size-4" strokeWidth={1.75} /> New entry
+          </Button>
+        }
       />
 
       {tab === "board" ? (
@@ -118,7 +126,7 @@ export function PipelineView({
                         seller={s}
                         draggable={true}
                         onDragStart={() => setDragId(s.id)}
-                        onClick={() => setOpenSellerId(s.id)}
+                        onClick={() => setEditing(s)}
                       />
                     ))}
                   </div>
@@ -187,6 +195,13 @@ export function PipelineView({
         onClose={() => setOpenSellerId(null)}
         onScheduleNext={scheduleNext}
       />
+
+      <SellerEditModal
+        seller={editing}
+        users={users}
+        onClose={() => setEditing(null)}
+        onSaved={() => qc.invalidateQueries()}
+      />
     </>
   );
 }
@@ -215,6 +230,12 @@ function SellerCard({
         <span className="text-sm font-medium text-[var(--text-primary)]">{seller.name}</span>
         {seller.ownerName && <Avatar name={seller.ownerName} size={20} />}
       </div>
+      {seller.location && (
+        <div className="mb-1.5 flex items-center gap-1 text-[11px] text-[var(--text-tertiary)]">
+          <MapPin className="size-3" strokeWidth={1.75} /> {seller.location}
+          {seller.visitBy && <span className="text-[var(--blue)]">· visit: {seller.visitBy}</span>}
+        </div>
+      )}
       <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
         <span className="tnum">{seller.livesDone} lives</span>
         <span className="tnum">{inr(seller.avgGmvPerLive)}/live</span>

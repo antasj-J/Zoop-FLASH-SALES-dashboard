@@ -15,6 +15,8 @@ export interface SellerDTO {
   ownerName: string | null;
   stage: SellerStage;
   location: string | null;
+  visitBy: string | null;
+  linkrunnerUrl: string | null;
   avgPriceInr: number | null;
   contactHandle: string | null;
   lastContactAt: string | null;
@@ -72,11 +74,15 @@ export interface SaleMetrics {
   zoopFollowers: number | null;
   inLiveSignups: number | null;
   downloadsDriven: number | null;
+  purchasesByDownloaders: number | null;
   viewStarts: number | null;
   uniqueViewers: number | null;
   watched3min: number | null;
   peakConcurrent: number | null;
   addToCarts: number | null;
+  sellerAttributedOrders: number | null;
+  unattributedOrders: number | null;
+  paidCampaignOrders: number | null;
   uniqueBuyers: number | null;
   metaSpendInr: number | null;
   aisensyInr: number | null;

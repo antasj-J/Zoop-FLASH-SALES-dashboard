@@ -37,6 +37,7 @@ export const sellers = pgTable("sellers", {
   ownerUserId: uuid("owner_user_id").references(() => users.id),
   stage: sellerStageEnum("stage").notNull().default("lead"),
   location: text("location"),
+  visitBy: text("visit_by"),
   avgPriceInr: integer("avg_price_inr"),
   contactHandle: text("contact_handle"),
   lastContactAt: date("last_contact_at"),

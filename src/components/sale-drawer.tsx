@@ -16,7 +16,8 @@ import {
 import { PosterSection } from "@/components/poster-section";
 import { popPikachu } from "@/components/pikachu";
 import { useSaleActivity } from "@/hooks/queries";
-import { patchSale, cancelSale } from "@/server/actions";
+import { patchSale, cancelSale, updateMetric } from "@/server/actions";
+import { EDITABLE_COLUMNS, GROUP_META, type MetricGroup } from "@/lib/metrics";
 import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
 import { formatDateIST, formatTimeRange } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
@@ -385,26 +386,62 @@ function CommercialsEditor({ sale, onSaved }: { sale: SaleDTO; onSaved: () => vo
   );
 }
 
-function OutcomeEditor({ sale, onSaved, currentUserName }: { sale: SaleDTO; onSaved: () => void; currentUserName?: string }) {
-  const [orders, setOrders] = useState(sale.ordersCount?.toString() ?? "");
-  const [gmv, setGmv] = useState(sale.netGmvInr?.toString() ?? "");
+/** Full performance entry, grouped like the Dashboard sheet. Saves each field
+ *  via updateMetric so it lands in the Performance table. */
+function OutcomeEditor({ sale, onSaved }: { sale: SaleDTO; onSaved: () => void; currentUserName?: string }) {
+  const [draft, setDraft] = useState<Record<string, string>>(() => {
+    const d: Record<string, string> = {};
+    EDITABLE_COLUMNS.forEach((c) => {
+      const v = c.key === "ordersCount" ? sale.ordersCount
+        : c.key === "netGmvInr" ? sale.netGmvInr
+        : (sale.metrics as unknown as Record<string, number | null>)[c.key];
+      d[c.key] = v == null ? "" : String(v);
+    });
+    return d;
+  });
   const [busy, setBusy] = useState(false);
 
+  const groups: { g: MetricGroup; cols: typeof EDITABLE_COLUMNS }[] = (["acq","eng","ord","fin"] as MetricGroup[])
+    .map((g) => ({ g, cols: EDITABLE_COLUMNS.filter((c) => c.group === g) }));
+
+  async function saveAll() {
+    setBusy(true);
+    try {
+      for (const c of EDITABLE_COLUMNS) {
+        const raw = draft[c.key]?.trim();
+        const value = !raw ? null : Math.round(Number(raw.replace(/[₹,]/g, "")));
+        if (value !== null && Number.isNaN(value)) continue;
+        await updateMetric(sale.id, c.key, value);
+      }
+      onSaved();
+    } finally { setBusy(false); }
+  }
+
   return (
-    <div className="space-y-2.5">
-      <div className="grid grid-cols-2 gap-2">
-        <LabeledMini label="Orders"><Input className="h-8" type="number" value={orders} onChange={(e) => setOrders(e.target.value)} /></LabeledMini>
-        <LabeledMini label="Net GMV ₹"><Input className="h-8" type="number" value={gmv} onChange={(e) => setGmv(e.target.value)} /></LabeledMini>
-      </div>
-      <Button size="sm" variant="secondary" disabled={busy} onClick={async () => {
-        setBusy(true);
-        try {
-          await patchSale(sale.id, { ordersCount: orders ? +orders : null, netGmvInr: gmv ? +gmv : null }, currentUserName);
-          onSaved();
-        } finally { setBusy(false); }
-      }}>
-        Save outcome
+    <div className="space-y-3">
+      {groups.map(({ g, cols }) => (
+        <div key={g}>
+          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide" style={{ color: GROUP_META[g].hex }}>
+            {GROUP_META[g].label}
+          </div>
+          <div className="grid grid-cols-2 gap-2 rounded-lg p-2" style={{ background: GROUP_META[g].bg }}>
+            {cols.map((c) => (
+              <LabeledMini key={c.key} label={c.money ? `${c.label} ₹` : c.label}>
+                <Input
+                  className="h-8 bg-[var(--surface)]"
+                  inputMode="numeric"
+                  value={draft[c.key]}
+                  onChange={(e) => setDraft((d) => ({ ...d, [c.key]: e.target.value }))}
+                />
+              </LabeledMini>
+            ))}
+          </div>
+        </div>
+      ))}
+      <Button size="sm" variant="primary" disabled={busy} onClick={saveAll}>
+        {busy ? "Saving…" : "Save performance"}
       </Button>
+      <p className="text-[11px] text-[var(--text-tertiary)]">Reflects live in the Performance sheet. %, conv, ROAS &amp; CAC are auto-computed.</p>
     </div>
   );
 }

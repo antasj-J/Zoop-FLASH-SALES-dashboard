@@ -123,7 +123,7 @@ export async function createSeller(input: import("zod").input<typeof sellerInput
   const p = sellerInputSchema.parse(input);
   const [row] = await db.insert(sellers).values({
     name: p.name, ownerUserId: p.ownerUserId ?? null, stage: p.stage,
-    location: p.location ?? null, avgPriceInr: p.avgPriceInr,
+    location: p.location ?? null, visitBy: p.visitBy ?? null, avgPriceInr: p.avgPriceInr,
     contactHandle: p.contactHandle ?? null, lastContactAt: p.lastContactAt ?? null,
     nextFollowupAt: p.nextFollowupAt ?? null, notes: p.notes ?? null, repeatCadence: p.repeatCadence ?? null,
   }).returning({ id: sellers.id });
@@ -179,14 +179,28 @@ export async function deleteSeller(id: string): Promise<void> {
 /** Save a single performance-metric cell (the editable Dashboard sheet). */
 export async function updateMetric(id: string, column: string, value: number | null): Promise<void> {
   const allowed = new Set([
-    "zoopFollowers","inLiveSignups","downloadsDriven","viewStarts","uniqueViewers",
-    "watched3min","peakConcurrent","addToCarts","uniqueBuyers","metaSpendInr",
-    "aisensyInr","discountsInr","totalCostsInr","profitLossInr","ordersCount","netGmvInr",
+    "zoopFollowers","inLiveSignups","downloadsDriven","purchasesByDownloaders","viewStarts",
+    "uniqueViewers","watched3min","peakConcurrent","addToCarts","sellerAttributedOrders",
+    "unattributedOrders","paidCampaignOrders","uniqueBuyers","metaSpendInr","aisensyInr",
+    "discountsInr","totalCostsInr","profitLossInr","ordersCount","netGmvInr",
   ]);
   if (!allowed.has(column)) throw new Error("Invalid column");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await db.update(flashSales).set({ [column]: value, updatedAt: new Date() } as any).where(eq(flashSales.id, id));
   revalidateAll();
+}
+
+/** Is a team password configured? (env TEAM_PASSWORD). Lets the gate skip the
+ *  password step when none is set. The password itself never leaves the server. */
+export async function isPasswordSet(): Promise<boolean> {
+  return !!process.env.TEAM_PASSWORD;
+}
+
+/** Verify the team password server-side. Returns true if no password configured. */
+export async function verifyTeamPassword(pw: string): Promise<boolean> {
+  const real = process.env.TEAM_PASSWORD;
+  if (!real) return true;
+  return pw === real;
 }
 
 /** Look up a user ID by name — used client-side to map selected operator to DB id. */

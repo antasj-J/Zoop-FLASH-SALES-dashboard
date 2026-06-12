@@ -14,6 +14,7 @@ import { useSellers, useUsers } from "@/hooks/queries";
 import { updateSeller, createSeller, deleteSeller, updateSellerPoster } from "@/server/actions";
 import { SELLER_STAGES, SELLER_STAGE_META } from "@/lib/domain";
 import { downscalePhoto } from "@/lib/poster";
+import { SELLER_LOCATIONS } from "@/lib/metrics";
 import { popPikachu } from "@/components/pikachu";
 import { formatDateIST } from "@/lib/time";
 import { inr, num, cn } from "@/lib/utils";
@@ -207,7 +208,7 @@ function DeleteButton({ seller, onDeleted }: { seller: SellerDTO; onDeleted: () 
   );
 }
 
-function SellerEditModal({ seller, users, onClose, onSaved }: {
+export function SellerEditModal({ seller, users, onClose, onSaved }: {
   seller: SellerDTO | "new" | null;
   users: { id: string; name: string }[];
   onClose: () => void;
@@ -216,13 +217,14 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
   const isNew = seller === "new";
   const s = seller === "new" || seller === null ? null : seller;
   const [form, setForm] = useState(() => init(s));
+  const [noteText, setNoteText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   // re-init when target changes
   const key = s?.id ?? (isNew ? "new" : "none");
   const [lastKey, setLastKey] = useState(key);
-  if (key !== lastKey) { setLastKey(key); setForm(init(s)); setErr(null); }
+  if (key !== lastKey) { setLastKey(key); setForm(init(s)); setNoteText(""); setErr(null); }
 
   function init(x: SellerDTO | null) {
     return {
@@ -230,6 +232,7 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       stage: x?.stage ?? "lead",
       ownerUserId: x?.ownerUserId ?? "",
       location: x?.location ?? "",
+      visitBy: x?.visitBy ?? "",
       avgPriceInr: x?.avgPriceInr?.toString() ?? "",
       contactHandle: x?.contactHandle ?? "",
       repeatCadence: x?.repeatCadence ?? "",
@@ -237,6 +240,16 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       hasPhoto: x?.hasPhoto ?? false,
       newPhotoB64: null as string | null, // downscaled raw base64 (no prefix) when replaced
     };
+  }
+
+  // Prepend a dated note line, e.g. "12/6: visited, will confirm Wed".
+  function addNote() {
+    const t = noteText.trim();
+    if (!t) return;
+    const d = new Date();
+    const stamp = `${d.getDate()}/${d.getMonth() + 1}`;
+    setForm((f) => ({ ...f, notes: `${stamp}: ${t}${f.notes ? "\n" + f.notes : ""}` }));
+    setNoteText("");
   }
 
   function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
@@ -261,6 +274,7 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
       stage: form.stage,
       ownerUserId: form.ownerUserId || null,
       location: form.location || null,
+      visitBy: form.location === "Delhi NCR" ? (form.visitBy || null) : null,
       avgPriceInr: form.avgPriceInr ? Number(form.avgPriceInr) : null,
       contactHandle: form.contactHandle || null,
       repeatCadence: form.repeatCadence || null,
@@ -310,7 +324,12 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
             </div>
             <div className="space-y-1.5">
               <Label>Location</Label>
-              <Input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Delhi" />
+              <Select value={form.location} onValueChange={(v) => setForm({ ...form, location: v })}>
+                <SelectTrigger><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>
+                  {SELLER_LOCATIONS.map((loc) => (<SelectItem key={loc} value={loc}>{loc}</SelectItem>))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Avg price ₹</Label>
@@ -325,9 +344,33 @@ function SellerEditModal({ seller, users, onClose, onSaved }: {
               <Input value={form.repeatCadence} onChange={(e) => setForm({ ...form, repeatCadence: e.target.value })} placeholder="Sat 4 PM" />
             </div>
           </div>
+
+          {/* Delhi NCR → who visits */}
+          {form.location === "Delhi NCR" && (
+            <div className="space-y-1.5 rounded-lg border border-[var(--blue)]/30 bg-[var(--blue)]/5 p-3">
+              <Label>Who will visit? <span className="font-normal text-[var(--text-tertiary)]">(Delhi NCR — leave blank if no visit)</span></Label>
+              <Input value={form.visitBy} onChange={(e) => setForm({ ...form, visitBy: e.target.value })} placeholder="e.g. Antas on Fri" />
+            </div>
+          )}
+
+          {/* Notes log — each added note is date-stamped */}
           <div className="space-y-1.5">
-            <Label>Notes</Label>
-            <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            <Label>Notes log</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addNote(); } }}
+                placeholder="Add a note… (auto-stamped with today's date)"
+              />
+              <Button type="button" variant="secondary" onClick={addNote}>Add</Button>
+            </div>
+            <Textarea
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              className="min-h-[90px] font-mono text-[12px]"
+              placeholder="12/6: first contact, interested · 13/6: confirmed Sat slot"
+            />
           </div>
 
           {/* Seller photo — the one poster input set at seller level.

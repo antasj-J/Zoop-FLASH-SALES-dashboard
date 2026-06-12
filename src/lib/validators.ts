@@ -36,6 +36,7 @@ export const sellerInputSchema = z.object({
   ownerUserId:    z.string().uuid().nullable().optional(),
   stage:          z.enum(SELLER_STAGES).default("lead"),
   location:       z.string().max(200).nullable().optional(),
+  visitBy:        z.string().max(200).nullable().optional(),
   avgPriceInr:    optionalInt,
   contactHandle:  z.string().max(200).nullable().optional(),
   lastContactAt:  z.string().nullable().optional(),
