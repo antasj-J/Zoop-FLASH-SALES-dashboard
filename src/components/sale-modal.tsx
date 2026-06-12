@@ -74,6 +74,7 @@ export function SaleModal({
   allSales,
   currentUserId,
   onCreateSeller,
+  onChangeSellerPoc,
   onSaved,
   onDuplicate,
 }: {
@@ -86,7 +87,8 @@ export function SaleModal({
   allSales: SaleDTO[];
   currentUserId: string;
   currentUserName?: string;
-  onCreateSeller: (name: string) => Promise<string>;
+  onCreateSeller: (name: string, ownerUserId: string) => Promise<string>;
+  onChangeSellerPoc: (sellerId: string) => void;
   onSaved?: () => void;
   onDuplicate?: (base: SalePrefill) => void;
 }) {
@@ -95,6 +97,10 @@ export function SaleModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const duplicateRef = useRef(false);
+  // Inline "new seller" needs a POC the first time (set once at seller level).
+  const [newSellerName, setNewSellerName] = useState<string | null>(null);
+  const [newSellerPoc, setNewSellerPoc] = useState("");
+  const [creatingSeller, setCreatingSeller] = useState(false);
 
   const operators = users.filter((u) => u.active);
 
@@ -110,6 +116,7 @@ export function SaleModal({
 
   useEffect(() => {
     if (!open) return;
+    setNewSellerName(null);
     const last = prefill.sellerId ? lastForSeller(prefill.sellerId) : undefined;
     const sellerOwner = prefill.sellerId
       ? sellers.find((s) => s.id === prefill.sellerId)?.ownerUserId ?? undefined
@@ -145,6 +152,12 @@ export function SaleModal({
   }, [open]);
 
   const sellerId = watch("sellerId");
+  // Keep the sale's POC locked to the seller's POC (incl. after a CRM change).
+  const sellerOwnerId = sellers.find((s) => s.id === sellerId)?.ownerUserId ?? null;
+  useEffect(() => {
+    if (sellerOwnerId) setValue("pocUserId", sellerOwnerId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sellerOwnerId]);
   const dateISO = watch("dateISO");
   const timeHHmm = watch("timeHHmm");
   const durationMin = Number(watch("durationMin"));
@@ -281,32 +294,65 @@ export function SaleModal({
               value={sellerId || null}
               onChange={(id) => {
                 setValue("sellerId", id);
-                // Auto-assign POC to this seller's owner (their usual operator).
+                // POC follows the seller (set once at seller level).
                 const owner = sellers.find((s) => s.id === id)?.ownerUserId;
                 if (owner) setValue("pocUserId", owner);
               }}
-              onCreateNew={async (name) => {
-                if (!name) return;
-                const id = await onCreateSeller(name);
-                if (id) setValue("sellerId", id);
-              }}
+              onCreateNew={(name) => { if (name) { setNewSellerName(name); setNewSellerPoc(currentUserId); } }}
             />
           </Field>
 
+          {/* New-seller POC step — asked once, becomes the seller's POC */}
+          {newSellerName && (
+            <div className="space-y-2 rounded-lg border border-[var(--zoop-yellow)]/50 bg-[#fffbeb] p-3">
+              <div className="text-sm font-medium text-[var(--text-primary)]">New seller: {newSellerName}</div>
+              <Field label="Who's the POC for this seller? (set once)">
+                <Select value={newSellerPoc} onValueChange={setNewSellerPoc}>
+                  <SelectTrigger><SelectValue placeholder="Pick POC" /></SelectTrigger>
+                  <SelectContent>
+                    {operators.map((u) => (<SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setNewSellerName(null)}>Cancel</Button>
+                <Button
+                  type="button" variant="primary" size="sm"
+                  disabled={!newSellerPoc || creatingSeller}
+                  onClick={async () => {
+                    setCreatingSeller(true);
+                    try {
+                      const id = await onCreateSeller(newSellerName, newSellerPoc);
+                      if (id) { setValue("sellerId", id); setValue("pocUserId", newSellerPoc); }
+                      setNewSellerName(null);
+                    } finally { setCreatingSeller(false); }
+                  }}
+                >
+                  {creatingSeller && <Loader2 className="size-4 animate-spin" />} Add seller
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <Field label="POC">
-              <Select value={watch("pocUserId")} onValueChange={(v) => setValue("pocUserId", v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Pick POC" />
-                </SelectTrigger>
-                <SelectContent>
-                  {operators.map((u) => (
-                    <SelectItem key={u.id} value={u.id}>
-                      {u.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {(() => {
+                const owner = sellers.find((s) => s.id === sellerId)?.ownerUserId ?? null;
+                const ownerName = users.find((u) => u.id === owner)?.name;
+                return (
+                  <div className="flex h-9 items-center justify-between gap-2 rounded-md border border-[var(--border-strong)] bg-[var(--surface-2)] px-3 text-sm">
+                    <span className={ownerName ? "text-[var(--text-primary)]" : "text-[var(--text-tertiary)]"}>
+                      {!sellerId ? "Pick a seller first" : ownerName ?? "No POC set"}
+                    </span>
+                    {sellerId && (
+                      <button type="button" onClick={() => onChangeSellerPoc(sellerId)}
+                        className="shrink-0 text-xs font-medium text-[var(--blue)] hover:underline">
+                        Change
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </Field>
             <Field label="Stage">
               <Select value={watch("stage")} onValueChange={(v) => setValue("stage", v as FormValues["stage"])}>

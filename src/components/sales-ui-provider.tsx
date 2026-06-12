@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useSales, useSellers, useUsers } from "@/hooks/queries";
 import { SaleModal, type SalePrefill } from "@/components/sale-modal";
 import { SaleDrawer } from "@/components/sale-drawer";
+import { SellerEditModal } from "@/components/sellers-view";
 import { createSeller, getUserIdByName } from "@/server/actions";
 import { useCurrentUser } from "@/components/user-context";
 import { popPikachu } from "@/components/pikachu";
@@ -41,6 +42,7 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<"create" | "edit">("create");
   const [prefill, setPrefill] = useState<SalePrefill>({});
   const [drawerSaleId, setDrawerSaleId] = useState<string | null>(null);
+  const [editSellerId, setEditSellerId] = useState<string | null>(null);
 
   // Keep user ID in sync with selected operator name
   useEffect(() => {
@@ -98,8 +100,8 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
     setDrawerSaleId(null);
   }, [openCreate]);
 
-  const handleCreateSeller = useCallback(async (name: string): Promise<string> => {
-    const { id } = await createSeller({ name, stage: "lead" });
+  const handleCreateSeller = useCallback(async (name: string, ownerUserId: string): Promise<string> => {
+    const { id } = await createSeller({ name, stage: "lead", ownerUserId });
     await qc.invalidateQueries({ queryKey: ["sellers"] });
     return id;
   }, [qc]);
@@ -125,8 +127,15 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
         currentUserId={currentUserId ?? ""}
         currentUserName={currentUser ?? undefined}
         onCreateSeller={handleCreateSeller}
+        onChangeSellerPoc={(id) => setEditSellerId(id)}
         onSaved={() => { popPikachu(); qc.invalidateQueries(); }}
         onDuplicate={(base) => openCreate(base)}
+      />
+      <SellerEditModal
+        seller={editSellerId ? (sellers.find((s) => s.id === editSellerId) ?? null) : null}
+        users={users}
+        onClose={() => setEditSellerId(null)}
+        onSaved={() => qc.invalidateQueries()}
       />
       <SaleDrawer
         sale={drawerSale}
