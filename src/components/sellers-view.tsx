@@ -11,7 +11,7 @@ import { Avatar } from "@/components/ui/misc";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSellers, useUsers } from "@/hooks/queries";
-import { updateSeller, createSeller, deleteSeller, updateSellerPoster } from "@/server/actions";
+import { updateSeller, createSeller, deleteSeller, updateSellerPoster, setSellerLinkrunner } from "@/server/actions";
 import { SELLER_STAGES, SELLER_STAGE_META } from "@/lib/domain";
 import { downscalePhoto } from "@/lib/poster";
 import { SELLER_LOCATIONS } from "@/lib/metrics";
@@ -236,6 +236,7 @@ export function SellerEditModal({ seller, users, onClose, onSaved }: {
       avgPriceInr: x?.avgPriceInr?.toString() ?? "",
       contactHandle: x?.contactHandle ?? "",
       repeatCadence: x?.repeatCadence ?? "",
+      linkrunnerUrl: x?.linkrunnerUrl ?? "",
       notes: x?.notes ?? "",
       hasPhoto: x?.hasPhoto ?? false,
       newPhotoB64: null as string | null, // downscaled raw base64 (no prefix) when replaced
@@ -286,6 +287,10 @@ export function SellerEditModal({ seller, users, onClose, onSaved }: {
       else if (s) await updateSeller(s.id, payload);
       // Only the seller photo lives at seller level (theme/category vary per live).
       if (id && form.newPhotoB64) await updateSellerPoster(id, { photoB64: form.newPhotoB64 });
+      // Linkrunner → seller + back-fill all their future lives
+      if (id && (form.linkrunnerUrl || "") !== (s?.linkrunnerUrl || "")) {
+        await setSellerLinkrunner(id, form.linkrunnerUrl || null);
+      }
       popPikachu();
       onSaved();
       onClose();
@@ -342,6 +347,10 @@ export function SellerEditModal({ seller, users, onClose, onSaved }: {
             <div className="space-y-1.5">
               <Label>Cadence</Label>
               <Input value={form.repeatCadence} onChange={(e) => setForm({ ...form, repeatCadence: e.target.value })} placeholder="Sat 4 PM" />
+            </div>
+            <div className="col-span-2 space-y-1.5">
+              <Label>Linkrunner link <span className="font-normal text-[var(--text-tertiary)]">(auto-applied to all future lives)</span></Label>
+              <Input value={form.linkrunnerUrl} onChange={(e) => setForm({ ...form, linkrunnerUrl: e.target.value })} placeholder="https://linkrunner.io/…" />
             </div>
           </div>
 

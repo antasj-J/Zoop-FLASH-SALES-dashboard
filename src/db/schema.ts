@@ -72,6 +72,7 @@ export const flashSales = pgTable("flash_sales", {
   prepScheduledLiveDone: boolean("prep_scheduled_live_done").notNull().default(false),
   prepClevertapDone: boolean("prep_clevertap_done").notNull().default(false),
   prepWaBroadcastDone: boolean("prep_wa_broadcast_done").notNull().default(false),
+  prepSkipped: text("prep_skipped").array(),
   linkrunnerUrl: text("linkrunner_url"),
   ordersCount: integer("orders_count"),
   netGmvInr: integer("net_gmv_inr"),

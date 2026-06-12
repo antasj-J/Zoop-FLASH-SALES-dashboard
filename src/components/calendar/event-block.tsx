@@ -1,5 +1,6 @@
 "use client";
 
+import { Link2 } from "lucide-react";
 import { Avatar } from "@/components/ui/misc";
 import { STAGE_META } from "@/lib/domain";
 import { formatTimeRange } from "@/lib/time";
@@ -66,6 +67,9 @@ export function EventBlock({
         <div className="mt-0.5 flex items-center gap-1">
           <Avatar name={sale.pocName} size={13} />
           <span className="truncate text-[10px] text-[var(--text-secondary)]">{sale.pocName}</span>
+          {sale.linkrunnerUrl && (
+            <Link2 className="ml-auto size-3 shrink-0 text-[var(--success)]" strokeWidth={2} aria-label="Linkrunner set" />
+          )}
         </div>
       </div>
 

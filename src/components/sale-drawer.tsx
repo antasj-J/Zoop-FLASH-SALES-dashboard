@@ -16,7 +16,7 @@ import {
 import { PosterSection } from "@/components/poster-section";
 import { popPikachu } from "@/components/pikachu";
 import { useSaleActivity } from "@/hooks/queries";
-import { patchSale, cancelSale, updateMetric } from "@/server/actions";
+import { patchSale, cancelSale, updateMetric, saveLinkrunnerForSale } from "@/server/actions";
 import { EDITABLE_COLUMNS, GROUP_META, type MetricGroup } from "@/lib/metrics";
 import { fsLabel, SALE_STAGES, STAGE_META, PAYOUT_STATUSES, PAYOUT_META } from "@/lib/domain";
 import { formatDateIST, formatTimeRange } from "@/lib/time";
@@ -270,8 +270,9 @@ function StreamLinks({ sale, onSaved, currentUserName }: {
     try {
       await patchSale(sale.id, {
         streamIds: streams.trim() ? streams.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean) : null,
-        linkrunnerUrl: url.trim() || null,
       }, currentUserName);
+      // Linkrunner propagates to the seller + all their future lives.
+      await saveLinkrunnerForSale(sale.id, sale.sellerId, url);
       onSaved();
     } finally { setBusy(false); }
   }

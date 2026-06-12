@@ -57,6 +57,7 @@ export interface SaleDTO {
   prepScheduledLiveDone: boolean;
   prepClevertapDone: boolean;
   prepWaBroadcastDone: boolean;
+  prepSkipped: string[];
   linkrunnerUrl: string | null;
   ordersCount: number | null;
   netGmvInr: number | null;

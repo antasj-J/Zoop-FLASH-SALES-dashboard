@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, and, ne, gte } from "drizzle-orm";
 import { db } from "@/db";
 import { activityLog, flashSales, sellers, users, settings } from "@/db/schema";
 import { istToUtc } from "@/lib/time";
@@ -151,12 +151,29 @@ export async function saveSaleBanners(id: string, appBannerB64: string | null, w
   revalidateAll();
 }
 
-/** Save a Linkrunner link on this sale AND on the seller, so every future
- *  live for that seller auto-gets the same link. */
+/** Set a seller's Linkrunner link and back-fill it onto ALL their upcoming
+ *  (non-cancelled, future) lives, so each future live is auto-ticked with it. */
+export async function setSellerLinkrunner(sellerId: string, url: string | null): Promise<void> {
+  const clean = url?.trim() || null;
+  await db.update(sellers).set({ linkrunnerUrl: clean, updatedAt: new Date() }).where(eq(sellers.id, sellerId));
+  await db
+    .update(flashSales)
+    .set({ linkrunnerUrl: clean, updatedAt: new Date() })
+    .where(and(ne(flashSales.stage, "cancelled"), gte(flashSales.startsAt, new Date()), eq(flashSales.sellerId, sellerId)));
+  revalidateAll();
+}
+
+/** Save a Linkrunner link from a specific sale: applies to that sale, the seller,
+ *  and all the seller's future lives. */
 export async function saveLinkrunnerForSale(saleId: string, sellerId: string, url: string): Promise<void> {
   const clean = url.trim() || null;
   await db.update(flashSales).set({ linkrunnerUrl: clean, updatedAt: new Date() }).where(eq(flashSales.id, saleId));
-  await db.update(sellers).set({ linkrunnerUrl: clean, updatedAt: new Date() }).where(eq(sellers.id, sellerId));
+  await setSellerLinkrunner(sellerId, clean);
+}
+
+/** Toggle skipped state for a prep item (intentionally not doing it). */
+export async function setSalePrepSkipped(saleId: string, skipped: string[]): Promise<void> {
+  await db.update(flashSales).set({ prepSkipped: skipped, updatedAt: new Date() }).where(eq(flashSales.id, saleId));
   revalidateAll();
 }
 

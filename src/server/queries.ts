@@ -63,6 +63,7 @@ export async function getSales(): Promise<SaleDTO[]> {
       prepScheduledLiveDone: r.s.prepScheduledLiveDone,
       prepClevertapDone: r.s.prepClevertapDone,
       prepWaBroadcastDone: r.s.prepWaBroadcastDone,
+      prepSkipped: r.s.prepSkipped ?? [],
       linkrunnerUrl: r.s.linkrunnerUrl,
       ordersCount: r.s.ordersCount,
       netGmvInr: r.s.netGmvInr,
