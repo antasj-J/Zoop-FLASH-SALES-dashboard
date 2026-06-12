@@ -44,6 +44,7 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
 
   // Keep user ID in sync with selected operator name
   useEffect(() => {
+    if (!currentUser || currentUser === "Guest") { setCurrentUserId(null); return; }
     const u = users.find((u) => u.name === currentUser);
     if (u) setCurrentUserId(u.id);
     else getUserIdByName(currentUser).then((id) => setCurrentUserId(id));
@@ -122,7 +123,7 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
         users={users}
         allSales={sales}
         currentUserId={currentUserId ?? ""}
-        currentUserName={currentUser}
+        currentUserName={currentUser ?? undefined}
         onCreateSeller={handleCreateSeller}
         onSaved={() => { popPikachu(); qc.invalidateQueries(); }}
         onDuplicate={(base) => openCreate(base)}
@@ -133,7 +134,7 @@ export function SalesUIProvider({ children }: { children: React.ReactNode }) {
         onClose={closeDrawer}
         onEdit={openEdit}
         onDuplicate={openDuplicate}
-        currentUserName={currentUser}
+        currentUserName={currentUser ?? undefined}
       />
     </Ctx.Provider>
   );

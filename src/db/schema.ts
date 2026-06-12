@@ -43,6 +43,8 @@ export const sellers = pgTable("sellers", {
   nextFollowupAt: date("next_followup_at"),
   notes: text("notes"),
   repeatCadence: text("repeat_cadence"),
+  // Linkrunner tracking link — set once per seller, auto-applied to future lives
+  linkrunnerUrl: text("linkrunner_url"),
   // Poster generator (set once per seller)
   photoB64: text("photo_b64"),
   posterCategory: text("poster_category"),

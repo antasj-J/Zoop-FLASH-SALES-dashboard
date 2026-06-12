@@ -48,9 +48,19 @@ function toColumns(p: ReturnType<typeof saleInputSchema.parse>) {
 
 export async function createSale(input: SaleInput, actorName?: string): Promise<{ id: string }> {
   const parsed = saleInputSchema.parse(input);
+  const cols = toColumns(parsed);
+  // Auto-apply the seller's saved Linkrunner link if this sale doesn't have one.
+  if (!cols.linkrunnerUrl) {
+    const [seller] = await db
+      .select({ url: sellers.linkrunnerUrl })
+      .from(sellers)
+      .where(eq(sellers.id, parsed.sellerId))
+      .limit(1);
+    if (seller?.url) cols.linkrunnerUrl = seller.url;
+  }
   const [row] = await db
     .insert(flashSales)
-    .values(toColumns(parsed))
+    .values(cols)
     .returning({ id: flashSales.id, fsNumber: flashSales.fsNumber });
   await log({ saleId: row.id, actorName, action: "created", detail: `FS${row.fsNumber}` });
   revalidateAll();
@@ -138,6 +148,15 @@ export async function updateSellerPoster(
 /** Cache the generated posters on the sale (so we only spend the API once). */
 export async function saveSaleBanners(id: string, appBannerB64: string | null, waBannerB64: string | null): Promise<void> {
   await db.update(flashSales).set({ appBannerB64, waBannerB64, updatedAt: new Date() }).where(eq(flashSales.id, id));
+  revalidateAll();
+}
+
+/** Save a Linkrunner link on this sale AND on the seller, so every future
+ *  live for that seller auto-gets the same link. */
+export async function saveLinkrunnerForSale(saleId: string, sellerId: string, url: string): Promise<void> {
+  const clean = url.trim() || null;
+  await db.update(flashSales).set({ linkrunnerUrl: clean, updatedAt: new Date() }).where(eq(flashSales.id, saleId));
+  await db.update(sellers).set({ linkrunnerUrl: clean, updatedAt: new Date() }).where(eq(sellers.id, sellerId));
   revalidateAll();
 }
 

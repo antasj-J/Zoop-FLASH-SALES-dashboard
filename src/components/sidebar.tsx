@@ -23,8 +23,9 @@ const NAV = [
 /** Compact 60px icon rail (TradingView-style) so the calendar gets the room. */
 export function Sidebar() {
   const pathname = usePathname();
-  const { currentUser, setCurrentUser } = useCurrentUser();
+  const { currentUser, setCurrentUser, signOut } = useCurrentUser();
   const [open, setOpen] = useState(false);
+  const me = currentUser ?? "Guest";
 
   return (
     <aside className="flex h-full w-[60px] shrink-0 flex-col items-center border-r border-[var(--border)] bg-[var(--surface-2)] py-3">
@@ -69,9 +70,9 @@ export function Sidebar() {
         <PopoverTrigger asChild>
           <button
             className="rounded-full ring-2 ring-[var(--zoop-yellow)] ring-offset-2 ring-offset-[var(--surface-2)]"
-            aria-label={`Acting as ${currentUser}`}
+            aria-label={`Acting as ${me}`}
           >
-            <Avatar name={currentUser} size={32} />
+            <Avatar name={me} size={32} />
           </button>
         </PopoverTrigger>
         <PopoverContent side="right" align="end" className="w-44 p-1">
@@ -93,6 +94,12 @@ export function Sidebar() {
               {name}
             </button>
           ))}
+          <button
+            onClick={() => { signOut(); setOpen(false); }}
+            className="mt-1 w-full rounded-md border-t border-[var(--border)] px-2 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-2)]"
+          >
+            Switch person…
+          </button>
         </PopoverContent>
       </Popover>
     </aside>
